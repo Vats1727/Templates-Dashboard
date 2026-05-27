@@ -25,15 +25,24 @@ $db = Database::getConnection(); // Automatic system boot & seed
 // ⚙️ MASTER CONFIGURATION SETTINGS
 // ==================================================================
 // ==================================================================
-// 🚀 LIVE PRODUCTION CONFIG (FOR IDEALCLINICRAJKOT.COM)
+// 🚀 DYNAMIC ENVIRONMENT CONFIGURATION
 // ==================================================================
-$CONFIG_SUBFOLDER_PATH = ""; 
-$rootDir = realpath(__DIR__ . '/../../'); // ✅ UP 2 levels (Maps directly to public_html where siblings live)
+$isLocalhost = in_array($_SERVER['REMOTE_ADDR'], ['127.0.0.1', '::1']) 
+    || (isset($_SERVER['HTTP_HOST']) && (
+        $_SERVER['HTTP_HOST'] === 'localhost' 
+        || strpos($_SERVER['HTTP_HOST'], 'localhost:') === 0 
+        || strpos($_SERVER['HTTP_HOST'], '127.0.0.1') === 0
+    ));
 
-/* 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
-$CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
-$rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels 
-*/
+if ($isLocalhost) {
+    // 🏠 LOCALHOST DEVELOPMENT (Maps to c:\xampp\htdocs where templates are served at root level)
+    $CONFIG_SUBFOLDER_PATH = ""; 
+    $rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels 
+} else {
+    // 🚀 LIVE PRODUCTION CONFIG (Maps to public_html where siblings live)
+    $CONFIG_SUBFOLDER_PATH = ""; 
+    $rootDir = realpath(__DIR__ . '/../../'); // UP 2 levels
+}
 
 
 $dataPath = __DIR__ . '/../data/projects.json';

@@ -27,13 +27,22 @@ const getIconUrl = (iconPath) => {
   if (!iconPath) return null;
   if (iconPath.startsWith('http')) return iconPath;
   
-  // If in Dev Mode, reroute relative asset to 8080 instead of 5173 
+  // If in Dev Mode, reroute relative asset to local server instead of 5173 
   if (window.location.port === '5173') {
-    const host = 'http://localhost:8080';
+    const host = 'http://localhost';
     return `${host}${iconPath}`;
   }
   
   return iconPath;
+};
+
+const getLinkUrl = (path) => {
+  if (!path) return '#';
+  if (window.location.port === '5173') {
+    const host = 'http://localhost';
+    return `${host}${path}`;
+  }
+  return `${SUB_PATH}${path}`;
 };
 
 const formatPrettyDate = (dateStr) => {
@@ -193,7 +202,7 @@ export default function App() {
   
 
   const showToast = (msg, type = 'success') => {
-    const id = Date.now();
+    const id = `${Date.now()}-${Math.random().toString(36).substr(2, 9)}`;
     setToasts(prev => [...prev, { id, msg }]);
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3500);
   };
@@ -800,10 +809,10 @@ export default function App() {
                   </div>
                 </div>
                 <div className="action-row">
-                  <a href={`${SUB_PATH}${p.path}`} target="_blank" className="btn-subtle" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
+                  <a href={getLinkUrl(p.path)} target="_blank" className="btn-subtle" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
                     <Globe size={16} /> App
                   </a>
-                  <a href={`${SUB_PATH}${p.adminPath}`} target="_blank" className="btn-accent-alt" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
+                  <a href={getLinkUrl(p.adminPath)} target="_blank" className="btn-accent-alt" style={{display:'flex',alignItems:'center',justifyContent:'center',gap:8}}>
                     <Key size={16} /> Admin
                   </a>
                 </div>
