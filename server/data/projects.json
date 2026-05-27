@@ -7,5 +7,14 @@
         "icon": "\/DRP_Doctor\/favicon.svg",
         "createdAt": "2026-05-27 10:38:44",
         "updatedAt": "2026-05-27 10:38:44"
+    },
+    {
+        "id": "gym_trainer_portfolio",
+        "displayName": "GYM",
+        "path": "\/gym_trainer_portfolio\/",
+        "adminPath": "\/gym_trainer_portfolio\/admin",
+        "icon": "\/gym_trainer_portfolio\/favicon.svg",
+        "createdAt": "2026-05-27 10:40:39",
+        "updatedAt": "2026-05-27 10:40:39"
     }
 ]
