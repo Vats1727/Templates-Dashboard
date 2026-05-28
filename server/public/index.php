@@ -7,7 +7,7 @@ ini_set('display_errors', 0);
 
 header("Content-Type: application/json");
 header("Access-Control-Allow-Origin: *");
-header("Access-Control-Allow-Methods: GET, POST, OPTIONS, DELETE");
+header("Access-Control-Allow-Methods: GET, POST, OPTIONS, PUT, DELETE");
 header("Access-Control-Allow-Headers: Content-Type, Authorization, X-Requested-With");
 header("Access-Control-Allow-Credentials: true");
 
@@ -27,23 +27,52 @@ $db = Database::getConnection(); // Automatic system boot & seed
 // ==================================================================
 // 🚀 LIVE PRODUCTION CONFIG (FOR IDEALCLINICRAJKOT.COM)
 // ==================================================================
+/*
 $CONFIG_SUBFOLDER_PATH = ""; 
 $rootDir = realpath(__DIR__ . '/../../'); // ✅ UP 2 levels (Maps directly to public_html where siblings live)
-
-/* 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
-$CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
-$rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels 
 */
+
+// 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
+$CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
+$rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels
 
 
 $dataPath = __DIR__ . '/../data/projects.json';
 
-function loadProjects($path) {
-    if (!file_exists($path)) return [];
-    return json_decode(file_get_contents($path), true) ?: [];
-}
-function saveProjects($path, $data) {
-    file_put_contents($path, json_encode($data, JSON_PRETTY_PRINT));
+function mapTemplateRow($row) {
+    $rawScreenshots = json_decode($row['screenshots'] ?? '[]', true) ?: [];
+    $parsedScreenshots = [];
+    foreach ($rawScreenshots as $s) {
+        if (is_array($s)) {
+            $parsedScreenshots[] = [
+                "url" => $s['url'] ?? '',
+                "description" => $s['description'] ?? ''
+            ];
+        } else if (is_string($s)) {
+            $parsedScreenshots[] = [
+                "url" => $s,
+                "description" => ""
+            ];
+        }
+    }
+    return [
+        "id" => $row['id'],
+        "displayName" => $row['display_name'],
+        "path" => $row['path'],
+        "adminPath" => $row['admin_path'],
+        "icon" => $row['icon'],
+        "previewImage" => $row['preview_image'],
+        "category" => $row['category'],
+        "isPaid" => (int)$row['is_paid'],
+        "price" => (float)$row['price'],
+        "createdAt" => $row['created_at'],
+        "updatedAt" => $row['updated_at'],
+        "adminEmail" => $row['admin_email'],
+        "adminPassword" => $row['admin_password'],
+        "description" => $row['description'] ?? 'No description provided.',
+        "features" => json_decode($row['features'] ?? '[]', true) ?: [],
+        "screenshots" => $parsedScreenshots
+    ];
 }
 function rrmdir($dir) {
     if (is_dir($dir)) {
@@ -82,6 +111,33 @@ function discoverIcon($dir, $id) {
     }
     
     // Secondly, try recursive depth 1 check in commonly named folders
+    $subFolders = ['assets', 'public'];
+    foreach($subFolders as $f) {
+        $scanDir = $dir . DIRECTORY_SEPARATOR . $f;
+        if (is_dir($scanDir)) {
+            foreach ($targets as $t) {
+                if (file_exists($scanDir . DIRECTORY_SEPARATOR . $t)) {
+                    return $CONFIG_SUBFOLDER_PATH . "/" . $id . "/" . $f . "/" . $t;
+                }
+            }
+        }
+    }
+    return null;
+}
+
+function discoverPreviewImage($dir, $id) {
+    global $CONFIG_SUBFOLDER_PATH;
+    $targets = ['preview.png', 'preview.jpg', 'preview.jpeg', 'screenshot.png', 'screenshot.jpg', 'screenshot.jpeg'];
+    
+    // First check root of extract
+    foreach ($targets as $t) {
+        $filePath = $dir . DIRECTORY_SEPARATOR . $t;
+        if (file_exists($filePath)) {
+            return $CONFIG_SUBFOLDER_PATH . "/" . $id . "/" . $t;
+        }
+    }
+    
+    // Secondly, check inside assets/public
     $subFolders = ['assets', 'public'];
     foreach($subFolders as $f) {
         $scanDir = $dir . DIRECTORY_SEPARATOR . $f;
@@ -238,6 +294,42 @@ if ($pathInfo === '/reset-password' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+if ($pathInfo === '/change-password-direct' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+
+    $email = trim($body['email'] ?? '');
+    $oldPass = $body['oldPassword'] ?? '';
+    $newPass = $body['newPassword'] ?? '';
+
+    if (empty($email) || empty($oldPass) || empty($newPass)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "All fields are required."]);
+        exit;
+    }
+
+    if (strlen($newPass) < 6) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "New password must be at least 6 characters."]);
+        exit;
+    }
+
+    $stmt = $db->prepare("SELECT * FROM users WHERE email = ? LIMIT 1");
+    $stmt->execute([$email]);
+    $user = $stmt->fetch();
+
+    if ($user && password_verify($oldPass, $user['password'])) {
+        $hash = password_hash($newPass, PASSWORD_DEFAULT);
+        $stmt = $db->prepare("UPDATE users SET password = ?, reset_otp = NULL, otp_expires = NULL WHERE id = ?");
+        $stmt->execute([$hash, $user['id']]);
+        echo json_encode(["status" => "success", "message" => "Password updated successfully."]);
+    } else {
+        http_response_code(401);
+        echo json_encode(["status" => "error", "message" => "Invalid email or old password."]);
+    }
+    exit;
+}
+
 if ($pathInfo === '/check-auth' && $_SERVER['REQUEST_METHOD'] === 'GET') {
     if (isset($_SESSION['user_id'])) {
         echo json_encode(["status" => "success", "isLoggedIn" => true, "user" => $_SESSION['user_name']]);
@@ -338,10 +430,298 @@ if (preg_match('/^\/users\/(\d+)$/', $pathInfo, $matches) && $_SERVER['REQUEST_M
     exit;
 }
 
+// --- DYNAMIC CATEGORIES CRUD ---
+
+if ($pathInfo === '/categories' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $stmt = $db->query("SELECT * FROM categories ORDER BY id ASC");
+    $categories = $stmt->fetchAll();
+    echo json_encode(["status" => "success", "data" => $categories]);
+    exit;
+}
+
+if ($pathInfo === '/categories' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $name = trim($body['name'] ?? '');
+    
+    if (empty($name)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Category name cannot be empty."]);
+        exit;
+    }
+
+    try {
+        $stmt = $db->prepare("INSERT INTO categories (name) VALUES (?)");
+        $stmt->execute([$name]);
+        echo json_encode(["status" => "success", "message" => "Category created successfully."]);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Category name already exists or database error."]);
+    }
+    exit;
+}
+
+if (preg_match('/^\/categories\/(\d+)$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'PUT') {
+    $id = $matches[1];
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $name = trim($body['name'] ?? '');
+
+    if (empty($name)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Category name cannot be empty."]);
+        exit;
+    }
+
+    try {
+        $stmt = $db->prepare("UPDATE categories SET name = ? WHERE id = ?");
+        $stmt->execute([$name, $id]);
+        echo json_encode(["status" => "success", "message" => "Category updated successfully."]);
+    } catch (PDOException $e) {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Category name already exists or database error."]);
+    }
+    exit;
+}
+
+if (preg_match('/^\/categories\/(\d+)$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    $id = $matches[1];
+    
+    $stmt = $db->prepare("SELECT name FROM categories WHERE id = ?");
+    $stmt->execute([$id]);
+    $catName = $stmt->fetchColumn();
+    
+    if (!$catName) {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Category not found."]);
+        exit;
+    }
+
+    if (strtolower(trim($catName)) === 'general') {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Cannot delete the default fallback 'General' category."]);
+        exit;
+    }
+
+    $fallbackId = $db->query("SELECT id FROM categories WHERE LOWER(TRIM(name)) = 'general'")->fetchColumn();
+
+    $templates = $db->query("SELECT id, category FROM templates")->fetchAll();
+    foreach ($templates as $t) {
+        $currentCat = trim($t['category'] ?? '');
+        if (empty($currentCat)) continue;
+        
+        $parts = explode(',', $currentCat);
+        $newIds = [];
+        foreach ($parts as $p) {
+            $pClean = trim($p);
+            if ($pClean != $id && !empty($pClean)) {
+                $newIds[] = $pClean;
+            }
+        }
+        
+        if (empty($newIds)) {
+            $newIds[] = $fallbackId;
+        }
+        
+        $newIdsStr = implode(', ', $newIds);
+        $updateStmt = $db->prepare("UPDATE templates SET category = ? WHERE id = ?");
+        $updateStmt->execute([$newIdsStr, $t['id']]);
+    }
+
+    $stmt = $db->prepare("DELETE FROM categories WHERE id = ?");
+    $stmt->execute([$id]);
+    
+    echo json_encode(["status" => "success", "message" => "Category removed and templates updated."]);
+    exit;
+}
+
 // --- PROTECTED APP ROUTES ---
 
+if (preg_match('/^\/projects\/(.+)\/details$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'PUT') {
+    $id = $matches[1];
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    
+    $description = $body['description'] ?? 'No description provided.';
+    $features = isset($body['features']) ? json_encode($body['features']) : '[]';
+    
+    $stmt = $db->prepare("UPDATE templates SET description = ?, features = ?, updated_at = ? WHERE id = ?");
+    $stmt->execute([$description, $features, date('Y-m-d H:i:s'), $id]);
+    
+    echo json_encode(["status" => "success", "message" => "Details updated."]);
+    exit;
+}
+
+if (preg_match('/^\/projects\/(.+)\/screenshots$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = $matches[1];
+    
+    if (!isset($_FILES['screenshotFile']) || $_FILES['screenshotFile']['error'] !== UPLOAD_ERR_OK) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Invalid screenshot file."]);
+        exit;
+    }
+    
+    $screenshotsDir = __DIR__ . '/../public/uploads/screenshots/' . $id;
+    if (!is_dir($screenshotsDir)) {
+        @mkdir($screenshotsDir, 0777, true);
+    }
+    
+    $fileName = uniqid() . '_' . preg_replace('/[^A-Za-z0-9_\.]/', '_', $_FILES['screenshotFile']['name']);
+    $targetPath = $screenshotsDir . '/' . $fileName;
+    
+    if (@move_uploaded_file($_FILES['screenshotFile']['tmp_name'], $targetPath)) {
+        $stmt = $db->prepare("SELECT screenshots FROM templates WHERE id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        $currentScreenshotsJson = $stmt->fetchColumn() ?: '[]';
+        $screenshots = json_decode($currentScreenshotsJson, true) ?: [];
+        
+        $relativeUrl = "/server/public/uploads/screenshots/" . $id . "/" . $fileName;
+        // Append screenshot as an object with empty description
+        $newObject = ["url" => $relativeUrl, "description" => ""];
+        $screenshots[] = $newObject;
+        
+        $updateStmt = $db->prepare("UPDATE templates SET screenshots = ? WHERE id = ?");
+        $updateStmt->execute([json_encode($screenshots), $id]);
+        
+        echo json_encode(["status" => "success", "message" => "Screenshot uploaded.", "screenshot" => $newObject]);
+    } else {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Failed to save file."]);
+    }
+    exit;
+}
+
+if (preg_match('/^\/projects\/(.+)\/screenshots$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    $id = $matches[1];
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $urlToDelete = $body['url'] ?? '';
+    
+    if (empty($urlToDelete)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "URL to delete is required."]);
+        exit;
+    }
+    
+    $stmt = $db->prepare("SELECT screenshots FROM templates WHERE id = ? LIMIT 1");
+    $stmt->execute([$id]);
+    $currentScreenshotsJson = $stmt->fetchColumn() ?: '[]';
+    $screenshots = json_decode($currentScreenshotsJson, true) ?: [];
+    
+    // Safely filter matching by url property of screenshot objects
+    $newScreenshots = array_values(array_filter($screenshots, function($item) use ($urlToDelete) {
+        if (is_array($item)) {
+            return ($item['url'] ?? '') !== $urlToDelete;
+        }
+        return $item !== $urlToDelete;
+    }));
+    
+    $filePath = __DIR__ . '/..' . str_replace('/server', '', $urlToDelete);
+    if (file_exists($filePath)) {
+        @unlink($filePath);
+    }
+    
+    $updateStmt = $db->prepare("UPDATE templates SET screenshots = ? WHERE id = ?");
+    $updateStmt->execute([json_encode($newScreenshots), $id]);
+    
+    echo json_encode(["status" => "success", "message" => "Screenshot removed."]);
+    exit;
+}
+
+if (preg_match('/^\/projects\/(.+)\/screenshots\/descriptions$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'PUT') {
+    $id = $matches[1];
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $updatedScreenshots = $body['screenshots'] ?? null;
+    
+    if ($updatedScreenshots === null || !is_array($updatedScreenshots)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Screenshots list array is required."]);
+        exit;
+    }
+    
+    // Standardize object structures before writing to DB
+    $cleanList = [];
+    foreach ($updatedScreenshots as $s) {
+        if (is_array($s)) {
+            $cleanList[] = [
+                "url" => $s['url'] ?? '',
+                "description" => trim($s['description'] ?? '')
+            ];
+        }
+    }
+    
+    $updateStmt = $db->prepare("UPDATE templates SET screenshots = ?, updated_at = ? WHERE id = ?");
+    $updateStmt->execute([json_encode($cleanList), date('Y-m-d H:i:s'), $id]);
+    
+    echo json_encode(["status" => "success", "message" => "Screenshot descriptions saved."]);
+    exit;
+}
+
+if (preg_match('/^\/projects\/(.+)\/preview-image$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $id = $matches[1];
+    
+    if (!isset($_FILES['previewImageFile']) || $_FILES['previewImageFile']['error'] !== UPLOAD_ERR_OK) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Invalid cover image file."]);
+        exit;
+    }
+    
+    $previewsDir = __DIR__ . '/../public/uploads/previews/' . $id;
+    if (!is_dir($previewsDir)) {
+        @mkdir($previewsDir, 0777, true);
+    }
+    
+    $fileName = uniqid() . '_' . preg_replace('/[^A-Za-z0-9_\.]/', '_', $_FILES['previewImageFile']['name']);
+    $targetPath = $previewsDir . '/' . $fileName;
+    
+    if (@move_uploaded_file($_FILES['previewImageFile']['tmp_name'], $targetPath)) {
+        $relativeUrl = "/server/public/uploads/previews/" . $id . "/" . $fileName;
+        
+        // Purge old previews from disk to save space
+        $stmt = $db->prepare("SELECT preview_image FROM templates WHERE id = ? LIMIT 1");
+        $stmt->execute([$id]);
+        $oldPreview = $stmt->fetchColumn();
+        if ($oldPreview && strpos($oldPreview, '/server/public/uploads/previews/') === 0) {
+            $oldPath = __DIR__ . '/..' . str_replace('/server', '', $oldPreview);
+            if (file_exists($oldPath)) @unlink($oldPath);
+        }
+        
+        $updateStmt = $db->prepare("UPDATE templates SET preview_image = ?, updated_at = ? WHERE id = ?");
+        $updateStmt->execute([$relativeUrl, date('Y-m-d H:i:s'), $id]);
+        
+        echo json_encode(["status" => "success", "message" => "Cover image uploaded.", "url" => $relativeUrl]);
+    } else {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Failed to save file."]);
+    }
+    exit;
+}
+
+if (preg_match('/^\/projects\/(.+)\/preview-image$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'DELETE') {
+    $id = $matches[1];
+    
+    // Purge old preview from disk
+    $stmt = $db->prepare("SELECT preview_image FROM templates WHERE id = ? LIMIT 1");
+    $stmt->execute([$id]);
+    $oldPreview = $stmt->fetchColumn();
+    if ($oldPreview && strpos($oldPreview, '/server/public/uploads/previews/') === 0) {
+        $oldPath = __DIR__ . '/..' . str_replace('/server', '', $oldPreview);
+        if (file_exists($oldPath)) @unlink($oldPath);
+    }
+    
+    $updateStmt = $db->prepare("UPDATE templates SET preview_image = NULL, updated_at = ? WHERE id = ?");
+    $updateStmt->execute([date('Y-m-d H:i:s'), $id]);
+    
+    echo json_encode(["status" => "success", "message" => "Cover image deleted."]);
+    exit;
+}
+
 if ($pathInfo === '/projects' && $_SERVER['REQUEST_METHOD'] === 'GET') {
-    echo json_encode(["status" => "success", "data" => loadProjects($dataPath)]);
+    $stmt = $db->query("SELECT * FROM templates ORDER BY created_at DESC");
+    $rows = $stmt->fetchAll();
+    $mapped = array_map('mapTemplateRow', $rows);
+    echo json_encode(["status" => "success", "data" => $mapped]);
     exit;
 }
 
@@ -350,11 +730,17 @@ if (preg_match('/^\/projects\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
     if ($idToDelete === 'dashboard') { exit; }
     $targetDir = $rootDir . DIRECTORY_SEPARATOR . $idToDelete;
     if (is_dir($targetDir)) rrmdir($targetDir);
-    $projects = loadProjects($dataPath);
-    $filtered = array_values(array_filter($projects, function($p) use ($idToDelete) {
-        return $p['id'] !== $idToDelete;
-    }));
-    saveProjects($dataPath, $filtered);
+    
+    // Also remove the secure ZIP backup if it exists
+    $zipBackup = __DIR__ . '/../data/zips/' . $idToDelete . '.zip';
+    if (file_exists($zipBackup)) @unlink($zipBackup);
+
+    // Robustly remove all uploaded screenshots folders of its related images
+    $screenshotsDir = __DIR__ . '/../public/uploads/screenshots/' . $idToDelete;
+    if (is_dir($screenshotsDir)) rrmdir($screenshotsDir);
+    
+    $stmt = $db->prepare("DELETE FROM templates WHERE id = ?");
+    $stmt->execute([$idToDelete]);
     echo json_encode(["status" => "success", "message" => "Purged successfully."]);
     exit;
 }
@@ -364,19 +750,33 @@ if (preg_match('/^\/projects\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
     $raw = file_get_contents("php://input");
     $body = json_decode($raw, true);
     
-    $projects = loadProjects($dataPath);
-    $found = false;
-    foreach ($projects as &$p) {
-        if ($p['id'] === $idToUpdate) {
-            if (isset($body['adminEmail'])) $p['adminEmail'] = $body['adminEmail'];
-            if (isset($body['adminPassword'])) $p['adminPassword'] = $body['adminPassword'];
-            $p['updatedAt'] = date('Y-m-d H:i:s');
-            $found = true;
-            break;
+    $stmt = $db->prepare("SELECT display_name, price, category, screenshots FROM templates WHERE id = ? LIMIT 1");
+    $stmt->execute([$idToUpdate]);
+    $existing = $stmt->fetch();
+    
+    if ($existing) {
+        $adminEmail = $body['adminEmail'] ?? '';
+        $adminPassword = $body['adminPassword'] ?? '';
+        $displayName = $body['displayName'] ?? $existing['display_name'];
+        $price = isset($body['price']) ? floatval($body['price']) : floatval($existing['price']);
+        $category = $body['category'] ?? $existing['category'];
+        
+        $screenshotsVal = $existing['screenshots'] ?? '[]';
+        if (isset($body['screenshots']) && is_array($body['screenshots'])) {
+            $cleanList = [];
+            foreach ($body['screenshots'] as $s) {
+                if (is_array($s)) {
+                    $cleanList[] = [
+                        "url" => $s['url'] ?? '',
+                        "description" => trim($s['description'] ?? '')
+                    ];
+                }
+            }
+            $screenshotsVal = json_encode($cleanList);
         }
-    }
-    if ($found) {
-        saveProjects($dataPath, $projects);
+        
+        $stmt = $db->prepare("UPDATE templates SET display_name = ?, price = ?, admin_email = ?, admin_password = ?, category = ?, screenshots = ?, updated_at = ? WHERE id = ?");
+        $stmt->execute([$displayName, $price, $adminEmail, $adminPassword, $category, $screenshotsVal, date('Y-m-d H:i:s'), $idToUpdate]);
         echo json_encode(["status" => "success", "message" => "Metadata saved."]);
     } else {
         http_response_code(404);
@@ -387,6 +787,9 @@ if (preg_match('/^\/projects\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
 
 if ($pathInfo === '/upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $providedName = $_POST['projectName'] ?? 'Unknown';
+    $category = $_POST['category'] ?? 'General';
+    $price = isset($_POST['price']) ? floatval($_POST['price']) : 19.99;
+    
     if (!isset($_FILES['zipFile']) || $_FILES['zipFile']['error'] !== UPLOAD_ERR_OK) {
         http_response_code(400);
         echo json_encode(["status" => "error", "message" => "File error"]);
@@ -399,22 +802,21 @@ if ($pathInfo === '/upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     if ($zip->open($_FILES['zipFile']['tmp_name']) === TRUE) {
         $zip->extractTo($tempBase);
         $zip->close();
-
+ 
         $items = array_values(array_diff(scandir($tempBase), array('.', '..')));
-        $actualName = ""; $sourcePath = "";
-
+        $actualName = pathinfo($_FILES['zipFile']['name'], PATHINFO_FILENAME);
+        $sourcePath = "";
+ 
         if (count($items) === 1 && is_dir($tempBase . DIRECTORY_SEPARATOR . $items[0])) {
-            $actualName = $items[0];
-            $sourcePath = $tempBase . DIRECTORY_SEPARATOR . $actualName;
+            $sourcePath = $tempBase . DIRECTORY_SEPARATOR . $items[0];
         } else {
-            $actualName = preg_replace('/[^A-Za-z0-9_\-]/', '_', $providedName);
             $sourcePath = $tempBase;
         }
-
+ 
         $finalTarget = $rootDir . DIRECTORY_SEPARATOR . $actualName;
         if (is_dir($finalTarget)) rrmdir($finalTarget);
         if (!is_dir($finalTarget)) @mkdir($finalTarget, 0777, true);
-
+ 
         if (is_dir($sourcePath)) {
             $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($sourcePath, RecursiveDirectoryIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
             foreach ($iterator as $item) {
@@ -427,37 +829,158 @@ if ($pathInfo === '/upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         }
         @rrmdir($tempBase);
-
-        // 🔍 CRAWL FOR ICONS NOW
+ 
+        // 🔍 CRAWL FOR ICONS & PREVIEWS NOW
         $foundIcon = discoverIcon($finalTarget, $actualName);
-
-        $projects = loadProjects($dataPath);
-        $found = false;
-        foreach ($projects as &$p) {
-            if ($p['id'] === $actualName) {
-                $p['updatedAt'] = date('Y-m-d H:i:s');
-                $p['displayName'] = $providedName;
-                $p['icon'] = $foundIcon; // Store path
-                $found = true; break;
-            }
+        $foundPreview = discoverPreviewImage($finalTarget, $actualName);
+ 
+        // Save the uploaded ZIP file securely
+        $zipsDir = __DIR__ . '/../data/zips';
+        if (!is_dir($zipsDir)) {
+            @mkdir($zipsDir, 0777, true);
         }
-        if (!$found) {
-            $projects[] = [
-                "id" => $actualName,
-                "displayName" => $providedName,
-                "path" => "/" . $actualName . "/",
-                "adminPath" => "/" . $actualName . "/admin",
-                "icon" => $foundIcon,
-                "createdAt" => date('Y-m-d H:i:s'),
-                "updatedAt" => date('Y-m-d H:i:s')
-            ];
+        @copy($_FILES['zipFile']['tmp_name'], $zipsDir . DIRECTORY_SEPARATOR . $actualName . '.zip');
+ 
+        // Check if template exists in SQLite
+        $stmt = $db->prepare("SELECT id FROM templates WHERE id = ? LIMIT 1");
+        $stmt->execute([$actualName]);
+        $exists = $stmt->fetch();
+        
+        if ($exists) {
+            $stmt = $db->prepare("UPDATE templates SET display_name = ?, icon = ?, preview_image = ?, category = ?, price = ?, updated_at = ? WHERE id = ?");
+            $stmt->execute([$providedName, $foundIcon, $foundPreview, $category, $price, date('Y-m-d H:i:s'), $actualName]);
+        } else {
+            $stmt = $db->prepare("INSERT INTO templates (id, display_name, path, admin_path, icon, preview_image, category, is_paid, price, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, 0, ?, ?, ?)");
+            $now = date('Y-m-d H:i:s');
+            $stmt->execute([$actualName, $providedName, "/" . $actualName . "/", "/" . $actualName . "/admin", $foundIcon, $foundPreview, $category, $price, $now, $now]);
         }
-        saveProjects($dataPath, $projects);
+ 
         echo json_encode(["status" => "success", "message" => "Deployed to /$actualName/"]);
     } else {
         @rrmdir($tempBase);
         http_response_code(500);
         echo json_encode(["status" => "error", "message" => "Extraction execution failed."]);
+    }
+    exit;
+}
+
+if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $id = $body['id'] ?? '';
+    
+    if (empty($id)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Template ID is required."]);
+        exit;
+    }
+    
+    $stmt = $db->prepare("UPDATE templates SET is_paid = 1 WHERE id = ?");
+    $stmt->execute([$id]);
+    
+    echo json_encode(["status" => "success", "message" => "Payment successful! Template unlocked."]);
+    exit;
+}
+
+if (preg_match('/^\/download\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $id = $matches[1];
+    
+    $stmt = $db->prepare("SELECT * FROM templates WHERE id = ? LIMIT 1");
+    $stmt->execute([$id]);
+    $template = $stmt->fetch();
+    
+    if (!$template) {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Template not found."]);
+        exit;
+    }
+    
+    if (!$template['is_paid']) {
+        http_response_code(403);
+        echo json_encode(["status" => "error", "message" => "Payment required to download this template."]);
+        exit;
+    }
+    
+    $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
+    if (!file_exists($zipPath)) {
+        // Dynamically create zip if missing
+        $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
+        if (is_dir($sourceDir)) {
+            $zipsDir = __DIR__ . '/../data/zips';
+            if (!is_dir($zipsDir)) {
+                @mkdir($zipsDir, 0777, true);
+            }
+            
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+                $files = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                    RecursiveIteratorIterator::LEAVES_ONLY
+                );
+                foreach ($files as $name => $file) {
+                    if (!$file->isDir()) {
+                        $filePath = $file->getRealPath();
+                        // Ignore dashboard directory itself to prevent zipping dashboard into the template zip
+                        if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
+                            continue;
+                        }
+                        $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                        $zip->addFile($filePath, $relativePath);
+                    }
+                }
+                $zip->close();
+            }
+        }
+    }
+    
+    if (!file_exists($zipPath)) {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "ZIP file not found."]);
+        exit;
+    }
+    
+    header('Content-Description: File Transfer');
+    header('Content-Type: application/zip');
+    header('Content-Disposition: attachment; filename="' . $id . '.zip"');
+    header('Expires: 0');
+    header('Cache-Control: must-revalidate');
+    header('Pragma: public');
+    header('Content-Length: ' . filesize($zipPath));
+    readfile($zipPath);
+    
+    // Reset payment state so it locks back to "Buy Now" for next download
+    $stmt = $db->prepare("UPDATE templates SET is_paid = 0 WHERE id = ?");
+    $stmt->execute([$id]);
+    exit;
+}
+
+if ($pathInfo === '/guide' && $_SERVER['REQUEST_METHOD'] === 'GET') {
+    $gPath = __DIR__ . '/../data/guide.json';
+    if (file_exists($gPath)) {
+        echo file_get_contents($gPath);
+    } else {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Guide data missing."]);
+    }
+    exit;
+}
+
+if ($pathInfo === '/guide' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    if ($body === null) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Invalid JSON payload."]);
+        exit;
+    }
+    
+    $gPath = __DIR__ . '/../data/guide.json';
+    $success = file_put_contents($gPath, json_encode($body, JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES));
+    if ($success !== false) {
+        echo json_encode(["status" => "success", "message" => "Setup guide data updated successfully."]);
+    } else {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Failed to write data."]);
     }
     exit;
 }

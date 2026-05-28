@@ -596,6 +596,7 @@ tr:hover td {
 .sidebar.collapsed .nav-item {
   justify-content: center;
   padding: 12px;
+  gap: 0 !important;
 }
 
 .sidebar-footer {
@@ -644,4 +645,137 @@ tr:hover td {
   align-items: center;
   gap: 16px;
   margin-bottom: 32px;
+}
+
+/* 🎨 THEME-TOGGLED GLOBAL FOOTER LOGO DISPLAY STYLES */
+.footer-logo-light {
+  display: none !important;
+}
+.footer-logo-dark {
+  display: block !important;
+}
+
+body.light-theme .footer-logo-light {
+  display: block !important;
+}
+body.light-theme .footer-logo-dark {
+  display: none !important;
+}
+
+/* ================================================================== */
+/* 📱 ADVANCED MOBILE RESPONSIVENESS & STYLING OVERRIDES */
+/* ================================================================== */
+@media (max-width: 768px) {
+  /* 1. Core Layout Flex Adjustment */
+  .dashboard-layout {
+    flex-direction: column !important;
+  }
+  .dashboard-body {
+    flex-direction: column !important;
+  }
+  
+  /* 2. Responsive Sidebar (Horizontal Tabs Scrollbar on Mobile) */
+  .sidebar, .sidebar.collapsed {
+    width: 100% !important;
+    height: auto !important;
+    position: relative !important;
+    border-right: none !important;
+    border-bottom: 1px solid var(--border) !important;
+  }
+  .sidebar-toggle {
+    display: none !important;
+  }
+  .sidebar-header {
+    display: none !important;
+  }
+  .sidebar-nav {
+    flex-direction: row !important;
+    padding: 10px !important;
+    overflow-x: auto !important;
+    overflow-y: hidden !important;
+    gap: 8px !important;
+    white-space: nowrap !important;
+    scrollbar-width: none; /* Hide scrollbar in Firefox */
+  }
+  .sidebar-nav::-webkit-scrollbar {
+    display: none; /* Hide scrollbar in Chrome/Safari */
+  }
+  .nav-item {
+    padding: 10px 16px !important;
+    border-radius: 20px !important;
+    font-size: 0.85rem !important;
+    flex-shrink: 0 !important;
+  }
+  .sidebar-footer {
+    display: none !important;
+  }
+  
+  /* 3. Main content area spacing */
+  .dashboard-main {
+    padding: 20px !important;
+  }
+  .p-card {
+    padding: 20px !important;
+  }
+  
+  /* 4. Topbar elements alignment */
+  .topbar {
+    flex-direction: column !important;
+    align-items: stretch !important;
+    gap: 12px !important;
+    margin-bottom: 24px !important;
+  }
+  .topbar div {
+    justify-content: space-between !important;
+    width: 100% !important;
+  }
+
+  /* 5. Setup Guide main grid columns stack & responsive hero adjustments */
+  .guide-main-grid {
+    grid-template-columns: 1fr !important;
+    gap: 20px !important;
+  }
+  .guide-hero {
+    padding: 24px !important;
+    margin-bottom: 24px !important;
+  }
+  .guide-hero h1 {
+    font-size: 1.8rem !important;
+  }
+  .guide-hero p {
+    font-size: 0.9rem !important;
+  }
+  
+  /* 6. Setup Guide select selector tabs wrap */
+  .guide-selector-tabs {
+    flex-wrap: wrap !important;
+  }
+
+  /* 7. Template Showcase User Preview View Grid stack */
+  .lux-hero-section {
+    grid-template-columns: 1fr !important;
+    gap: 40px !important;
+    padding: 40px 16px !important;
+  }
+  
+  /* 8. Showcase Details Header responsive wrap */
+  .lux-header-bar {
+    padding: 15px 20px !important;
+    flex-wrap: wrap !important;
+    gap: 12px !important;
+  }
+  
+  /* 9. Showcase Admin Edit mode Grid stack */
+  .lux-showcase-view .dash-grid {
+    grid-template-columns: 1fr !important;
+    gap: 20px !important;
+  }
+}
+
+@media (max-width: 480px) {
+  /* 10. Tables high-density text scaling */
+  .table-wrap th, .table-wrap td {
+    padding: 10px 8px !important;
+    font-size: 0.75rem !important;
+  }
 }

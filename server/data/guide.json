@@ -1,0 +1,99 @@
+{
+    "bannerButtonText": "Download Portal Documentation",
+    "bannerTitle": "System Configuration & Deployment Hub",
+    "bannerDesc": "Everything you need to know about setting up your downloaded templates, configuring local servers, establishing database bindings, and deploying to live servers.",
+    "step1Title": "Step 1: Environment & Directory Setup",
+    "step1Desc": "Because these templates utilize backend engines (such as PHP and databases) to power their dynamic dashboards, contact forms, and client portals, double-clicking files directly from your file explorer will NOT work. You must run them inside a local web server environment.",
+    "step2Title": "Step 2: Database Connection & Schema Setup",
+    "step2Desc": "Most templates containing administration portals, authentication protocols, or user managers rely on SQLite or MySQL databases. Follow these instructions to set up the data source for your extracted project files:",
+    "faqTitle": "Frequently Asked Questions",
+    "platforms": [
+        {
+            "id": "xampp",
+            "label": "XAMPP (Recommended)",
+            "icon": "\ud83d\udcbb",
+            "title": "Extracting to XAMPP:",
+            "steps": [
+                "Find the downloaded .zip template archive inside your downloads directory.",
+                "Extract the contents of the ZIP inside your XAMPP installation's htdocs folder: C:\\xampp\\htdocs\\my_extracted_template\\",
+                "Launch the XAMPP Control Panel on your system and click Start next to Apache and MySQL.",
+                "Open your web browser and navigate to http://localhost/my_extracted_template/."
+            ]
+        },
+        {
+            "id": "wamp",
+            "label": "WAMP Server",
+            "icon": "\ud83d\udd0c",
+            "title": "Extracting to WAMP:",
+            "steps": [
+                "Locate the downloaded template .zip folder.",
+                "Extract the ZIP directory inside WAMP's local root web server folder, which is typically wamp64\\www: C:\\wamp64\\www\\my_extracted_template\\",
+                "Open WAMP Server from the Start menu and ensure that the taskbar notification tray icon is completely Green.",
+                "Browse your local setup at http://localhost/my_extracted_template/."
+            ]
+        },
+        {
+            "id": "custom",
+            "label": "Custom PHP / Live FTP",
+            "icon": "\ud83c\udf10",
+            "title": "Deploying to Live Hosting (FTP / File Manager):",
+            "steps": [
+                "Log in to your hosting cPanel or open an FTP client such as FileZilla.",
+                "Navigate to your web root folder, which is typically public_html.",
+                "Upload the template .zip file directly to that folder.",
+                "Right-click the uploaded ZIP file inside cPanel File Manager and select Extract. Move extracted files directly inside the root folder if you want them on your main domain.",
+                "Verify that hidden files like .htaccess were uploaded successfully. "
+            ]
+        }
+    ],
+    "dbSteps": [
+        {
+            "title": "A. Auto-Initializing SQLite Databases",
+            "text": "If your template is built on the lightweight SQLite database (look for a server/data/database.sqlite or similar file in the ZIP), no extra installation or engine configuration is needed! The PHP script automatically instantiates the database schema during its first load. Simply make sure the data folder has read and write permissions."
+        },
+        {
+            "title": "B. Importing MySQL/MariaDB Schemas",
+            "text": "If your template contains a .sql database schema dump (e.g. database.sql): Open http://localhost/phpmyadmin in your web browser, click New to create a new database, name it, select it, click on the Import tab at the top, choose the SQL file from the extracted folder, and click Go."
+        },
+        {
+            "title": "C. Binding Connection Credentials",
+            "text": "Open the extracted files in a text editor (e.g. VS Code) and search for the database configuration file (typically core/Database.php, config.php, or .env). Update the connection constants to match your server environment:\n\ndefine('DB_HOST', 'localhost');\ndefine('DB_USER', 'root');\ndefine('DB_PASS', '');\ndefine('DB_NAME', 'your_created_db_name');"
+        }
+    ],
+    "faqs": [
+        {
+            "q": "Why do I see a 'Database unreachable' or 'PDOException' error?",
+            "a": "This happens when the application cannot connect to the SQLite or MySQL database. For SQLite: Ensure the 'server/data' directory exists and is writeable by your web server (e.g. Apache/XAMPP). For MySQL: Make sure your MySQL service is running in XAMPP/WAMP, that you have created the database, and that the credentials in your connection file are correct."
+        },
+        {
+            "q": "Why do I see a '404 Page Not Found' error when clicking links?",
+            "a": "This typically indicates that URL rewriting is disabled or the '.htaccess' file is missing. In Apache/XAMPP, make sure that 'mod_rewrite' is enabled in httpd.conf and that 'AllowOverride All' is configured for your directory. Also, make sure the VITE_SUBFOLDER_PATH or database configuration matches the subfolder name."
+        },
+        {
+            "q": "Why are contact forms or emails not sending from my localhost?",
+            "a": "Local hosts (like standard XAMPP or WAMP setups) do not have a configured outbound mail transfer protocol (SMTP) by default. In order to receive form responses, you must edit the email connection parameters in the template code to bind your custom live SMTP details (e.g., SMTP Host, SMTP Port, Email, and App Password)."
+        },
+        {
+            "q": "How do I move my website from localhost to a live hosting account?",
+            "a": "1. Upload your local folder as a ZIP file to your host's 'public_html' directory using cPanel or FTP.\n2. Extract it.\n3. Create a MySQL database on your hosting cPanel, export your local MySQL data, and import it live.\n4. Update the database credentials in the configuration file to match the live server."
+        }
+    ],
+    "limitations": [
+        "Running Files Directly: Double-clicking .php files from your folders directly into browsers will show error codes or raw text. You must load pages through HTTP on a local/live server (e.g. http://localhost/...).",
+        "Contact Forms / Mail: Local host servers (like default Apache instances) cannot transmit emails directly. Contact forms will fail to send out messages locally unless custom, active SMTP credentials are hardcoded into the PHPMailer files.",
+        "Relative Foldering: Absolute template links assume standard root-level deployments. If your site folder is nested inside multiple subfolders, routing or CSS/asset paths may need to be updated inside your base configs.",
+        "Transferring to Production: When deploying locally developed templates to a production server, you must alter file structures, database access ports, and credentials to match the live server configuration."
+    ],
+    "checklist": [
+        "Extract ZIP folder inside server root directory",
+        "Verify PHP version is 8.0 or higher",
+        "Start Apache server engine",
+        "Ensure correct config db credentials",
+        "Import database SQL schema"
+    ],
+    "contacts": [
+        "Email Support: support@allysoftsoution.com",
+        "Availability: Mon - Fri, 9 AM - 6 PM EST",
+        "Response Time: Within 24 business hours"
+    ]
+}

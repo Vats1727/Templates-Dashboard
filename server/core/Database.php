@@ -35,8 +35,6 @@ class Database {
             otp_expires DATETIME DEFAULT NULL
         )");
 
-        // Migration for existing users table (SQLite handles this gracefully with TRY/CATCH if column exists error happens, 
-        // but it's safer to check if column exists first)
         try {
             self::$pdo->exec("ALTER TABLE users ADD COLUMN reset_otp TEXT DEFAULT NULL");
         } catch (Exception $e) { /* column probably exists */ }
@@ -48,10 +46,141 @@ class Database {
         // 2. Seed Default Admin User if not exists
         $check = self::$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
         if ($check == 0) {
-            // Target password: admin123# (hashed strictly)
             $passHash = password_hash("admin123#", PASSWORD_DEFAULT);
             $stmt = self::$pdo->prepare("INSERT INTO users (name, email, password) VALUES (?, ?, ?)");
             $stmt->execute(['Admin', 'admin@gmail.com', $passHash]);
+        }
+
+        // 3. Ensure Categories Table Exists
+        self::$pdo->exec("CREATE TABLE IF NOT EXISTS categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL UNIQUE,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Seed default categories if table is empty
+        $cCheck = self::$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
+        if ($cCheck == 0) {
+            $defaultCategories = ['Spa & Wellness', 'E-commerce', 'Corporate & Biz', 'Portfolio & Creative', 'Salon/Beauty', 'Gym/Fitness', 'Healthcare/Hospital', 'General'];
+            $stmt = self::$pdo->prepare("INSERT INTO categories (name) VALUES (?)");
+            foreach ($defaultCategories as $cat) {
+                try {
+                    $stmt->execute([$cat]);
+                } catch (Exception $e) {}
+            }
+        }
+
+        // 4. Ensure Templates Table Exists
+        self::$pdo->exec("CREATE TABLE IF NOT EXISTS templates (
+            id TEXT PRIMARY KEY,
+            display_name TEXT NOT NULL,
+            path TEXT NOT NULL,
+            admin_path TEXT NOT NULL,
+            icon TEXT DEFAULT NULL,
+            preview_image TEXT DEFAULT NULL,
+            category TEXT DEFAULT 'General',
+            is_paid INTEGER DEFAULT 0,
+            price REAL DEFAULT 19.99,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            updated_at DATETIME DEFAULT CURRENT_TIMESTAMP,
+            admin_email TEXT DEFAULT '',
+            admin_password TEXT DEFAULT '',
+            description TEXT DEFAULT 'No description provided.',
+            features TEXT DEFAULT '[]',
+            screenshots TEXT DEFAULT '[]'
+        )");
+
+        // Auto-migrations for template details columns
+        try {
+            self::$pdo->exec("ALTER TABLE templates ADD COLUMN description TEXT DEFAULT 'No description provided.'");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE templates ADD COLUMN features TEXT DEFAULT '[]'");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE templates ADD COLUMN screenshots TEXT DEFAULT '[]'");
+        } catch (Exception $e) { /* column exists */ }
+
+        // Auto-migration from projects.json if table is empty
+        $tCheck = self::$pdo->query("SELECT COUNT(*) FROM templates")->fetchColumn();
+        $jsonPath = dirname(__DIR__) . DIRECTORY_SEPARATOR . 'data' . DIRECTORY_SEPARATOR . 'projects.json';
+        if ($tCheck == 0 && file_exists($jsonPath)) {
+            $jsonContent = file_get_contents($jsonPath);
+            $projects = json_decode($jsonContent, true) ?: [];
+            foreach ($projects as $p) {
+                $id = $p['id'] ?? '';
+                if (empty($id)) continue;
+                $displayName = $p['displayName'] ?? '';
+                $path = $p['path'] ?? '/' . $id . '/';
+                $adminPath = $p['adminPath'] ?? '/' . $id . '/admin';
+                $icon = $p['icon'] ?? null;
+                $previewImage = $p['preview_image'] ?? null;
+                $category = $p['category'] ?? 'General';
+                $isPaid = $p['is_paid'] ?? 0;
+                $price = $p['price'] ?? 19.99;
+                $createdAt = $p['createdAt'] ?? date('Y-m-d H:i:s');
+                $updatedAt = $p['updatedAt'] ?? date('Y-m-d H:i:s');
+                $adminEmail = $p['adminEmail'] ?? '';
+                $adminPassword = $p['adminPassword'] ?? '';
+                $description = $p['description'] ?? 'No description provided.';
+                $features = isset($p['features']) ? json_encode($p['features']) : '[]';
+                $screenshots = isset($p['screenshots']) ? json_encode($p['screenshots']) : '[]';
+                
+                try {
+                    $stmt = self::$pdo->prepare("INSERT INTO templates (id, display_name, path, admin_path, icon, preview_image, category, is_paid, price, created_at, updated_at, admin_email, admin_password, description, features, screenshots) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)");
+                    $stmt->execute([$id, $displayName, $path, $adminPath, $icon, $previewImage, $category, $isPaid, $price, $createdAt, $updatedAt, $adminEmail, $adminPassword, $description, $features, $screenshots]);
+                } catch (Exception $e) {
+                    error_log("Failed migrating template $id: " . $e->getMessage());
+                }
+            }
+            @rename($jsonPath, $jsonPath . '.bak');
+        }
+
+        // Live Auto-migration: Convert existing text categories inside DB rows to dynamic numeric Category IDs lists
+        try {
+            $templatesList = self::$pdo->query("SELECT id, category FROM templates")->fetchAll();
+            $categoriesList = self::$pdo->query("SELECT id, name FROM categories")->fetchAll();
+            $catMap = [];
+            foreach ($categoriesList as $c) {
+                $catMap[strtolower(trim($c['name']))] = $c['id'];
+            }
+
+            $generalId = $catMap['general'] ?? '';
+
+            foreach ($templatesList as $t) {
+                $currentCat = trim($t['category'] ?? '');
+                
+                if (empty($currentCat)) {
+                    if ($generalId) {
+                        $stmt = self::$pdo->prepare("UPDATE templates SET category = ? WHERE id = ?");
+                        $stmt->execute([$generalId, $t['id']]);
+                    }
+                    continue;
+                }
+
+                $parts = explode(',', $currentCat);
+                $newIds = [];
+                $hasName = false;
+                foreach ($parts as $p) {
+                    $pClean = strtolower(trim($p));
+                    if (isset($catMap[$pClean])) {
+                        $newIds[] = $catMap[$pClean];
+                        $hasName = true;
+                    } else if (is_numeric($pClean)) {
+                        $newIds[] = intval($pClean);
+                    }
+                }
+
+                if ($hasName && !empty($newIds)) {
+                    $idsStr = implode(', ', $newIds);
+                    $stmt = self::$pdo->prepare("UPDATE templates SET category = ? WHERE id = ?");
+                    $stmt->execute([$idsStr, $t['id']]);
+                }
+            }
+        } catch (Exception $e) {
+            error_log("Auto Category migration error: " . $e->getMessage());
         }
     }
 }
