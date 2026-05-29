@@ -90,6 +90,20 @@ class Database {
             screenshots TEXT DEFAULT '[]'
         )");
 
+        // 5. Ensure Payments Table Exists
+        self::$pdo->exec("CREATE TABLE IF NOT EXISTS payments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            template_id TEXT NOT NULL,
+            name TEXT NOT NULL,
+            email TEXT NOT NULL,
+            phone TEXT NOT NULL,
+            payment_id TEXT NOT NULL,
+            created_at DATETIME DEFAULT CURRENT_TIMESTAMP
+        )");
+
+        // Clean up any test payment residues from global templates
+        self::$pdo->exec("UPDATE templates SET is_paid = 0");
+
         // Auto-migrations for template details columns
         try {
             self::$pdo->exec("ALTER TABLE templates ADD COLUMN description TEXT DEFAULT 'No description provided.'");

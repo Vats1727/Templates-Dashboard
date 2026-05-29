@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Package, RefreshCw, CheckCircle2 } from 'lucide-react';
+import { Package, RefreshCw, CheckCircle2, User, Mail, Phone, CreditCard } from 'lucide-react';
 
 export default function CheckoutModal({
   checkoutTarget,
@@ -9,152 +9,300 @@ export default function CheckoutModal({
   onSuccess
 }) {
   const [billingName, setBillingName] = useState('');
-  const [billingCard, setBillingCard] = useState('');
-  const [billingExpiry, setBillingExpiry] = useState('');
-  const [billingCvv, setBillingCvv] = useState('');
+  const [billingEmail, setBillingEmail] = useState('');
+  const [billingPhone, setBillingPhone] = useState('');
   const [billingProcessing, setBillingProcessing] = useState(false);
+  const [paymentSuccess, setPaymentSuccess] = useState(false);
+  const [purchasedEmail, setPurchasedEmail] = useState('');
+
+  // Real-time validation error states
+  const [nameError, setNameError] = useState('');
+  const [emailError, setEmailError] = useState('');
+  const [phoneError, setPhoneError] = useState('');
 
   // Reset fields when checkout target changes or modal opens/closes
   useEffect(() => {
     if (checkoutTarget) {
       setBillingName('');
-      setBillingCard('');
-      setBillingExpiry('');
-      setBillingCvv('');
+      setBillingEmail('');
+      setBillingPhone('');
       setBillingProcessing(false);
+      setPaymentSuccess(false);
+      setPurchasedEmail('');
+      setNameError('');
+      setEmailError('');
+      setPhoneError('');
     }
   }, [checkoutTarget]);
 
   if (!checkoutTarget) return null;
 
-  const handleCheckout = async (e) => {
+  // Real-time input handlers with validation
+  const handleNameChange = (val) => {
+    setBillingName(val);
+    if (!val.trim()) {
+      setNameError('Full Name is required.');
+    } else if (val.trim().length < 3) {
+      setNameError('Name must be at least 3 characters.');
+    } else if (!/^[a-zA-Z\s]+$/.test(val)) {
+      setNameError('Name can only contain letters and spaces.');
+    } else {
+      setNameError('');
+    }
+  };
+
+  const handleEmailChange = (val) => {
+    setBillingEmail(val.trim());
+    if (!val.trim()) {
+      setEmailError('Email is required.');
+    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(val)) {
+      setEmailError('Please enter a valid email address.');
+    } else {
+      setEmailError('');
+    }
+  };
+
+  const handlePhoneChange = (val) => {
+    // Allow leading optional plus (+), followed by digits only
+    let sanitized = val.replace(/[^\d+]/g, '');
+    if (sanitized.startsWith('+')) {
+      sanitized = '+' + sanitized.substring(1).replace(/\+/g, '');
+    } else {
+      sanitized = sanitized.replace(/\+/g, '');
+    }
+    
+    // limit characters to max 15 (e.g. +91 and 10-12 digits)
+    sanitized = sanitized.substring(0, 15);
+    setBillingPhone(sanitized);
+
+    if (!sanitized) {
+      setPhoneError('Contact Number is required.');
+    } else {
+      const digitsCount = sanitized.replace(/\D/g, '').length;
+      if (digitsCount < 10 || digitsCount > 14) {
+        setPhoneError('Contact number must be between 10 and 14 digits.');
+      } else {
+        setPhoneError('');
+      }
+    }
+  };
+
+  const handleCheckout = (e) => {
     e.preventDefault();
-    if (!billingName || !billingCard || !billingExpiry || !billingCvv) {
-      showToast("Please fill in all payment details.", "error");
+
+    // Final integrity checks
+    if (nameError || emailError || phoneError) {
+      showToast("Please resolve validation errors first.", "error");
+      return;
+    }
+
+    if (!billingName || !billingEmail || !billingPhone) {
+      showToast("Please fill in all contact and billing details.", "error");
       return;
     }
 
     setBillingProcessing(true);
-    showToast("Encrypting & authorizing payment...");
 
-    // Simulate standard credit authorization latency
-    setTimeout(async () => {
-      try {
-        const res = await fetch(`${apiUrl}/pay`, {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ id: checkoutTarget.id })
-        });
-        const data = await res.json();
-        if (data.status === 'success') {
-          showToast("Payment Successful! Template Unlocked.");
-          onSuccess();
-          onClose();
-        } else {
-          showToast(data.message, "error");
+    const key = import.meta.env.VITE_RAZORPAY_KEY_ID || "rzp_test_SgRf2CKVk35fBy";
+    const originalPrice = checkoutTarget.price || 19.99;
+    const amountInPaise = Math.round(originalPrice * 100);
+
+    const options = {
+      key: key,
+      amount: amountInPaise,
+      currency: "INR",
+      name: checkoutTarget.displayName,
+      description: "Secure License Purchase",
+      image: "./Favicon_Logo.png",
+      handler: async function (response) {
+        showToast("Payment authorized. Dispatching template package to email...");
+        try {
+          const res = await fetch(`${apiUrl}/pay`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              id: checkoutTarget.id,
+              name: billingName,
+              email: billingEmail,
+              phone: billingPhone,
+              payment_id: response.razorpay_payment_id
+            })
+          });
+          const data = await res.json();
+          if (data.status === 'success') {
+            setPurchasedEmail(billingEmail);
+            setPaymentSuccess(true);
+            if (onSuccess) onSuccess();
+          } else {
+            showToast(data.message || "Failed to process payment details.", "error");
+          }
+        } catch (err) {
+          showToast("Failed to reach server to verify transaction.", "error");
+        } finally {
+          setBillingProcessing(false);
         }
-      } catch {
-        showToast("Failed to reach payment gateway.", "error");
-      } finally {
-        setBillingProcessing(false);
+      },
+      prefill: {
+        name: billingName,
+        email: billingEmail,
+        contact: billingPhone,
+      },
+      theme: {
+        color: "#06b6d4",
+      },
+      modal: {
+        ondismiss: function () {
+          setBillingProcessing(false);
+          showToast("Checkout cancelled.", "error");
+        }
       }
-    }, 1800);
+    };
+
+    try {
+      const rzp = new window.Razorpay(options);
+      rzp.open();
+    } catch (err) {
+      showToast("Razorpay SDK is loading. Please wait a moment and try again.", "error");
+      setBillingProcessing(false);
+    }
   };
+
+  // Form validity check for real-time button states
+  const isFormInvalid = !billingName || !billingEmail || !billingPhone || !!nameError || !!emailError || !!phoneError;
+
+  if (paymentSuccess) {
+    return (
+      <div className="modal-mask" style={{ zIndex: 100000 }}>
+        <div className="glass-box" style={{ maxWidth: '420px', width: '90%', textAlign: 'center', padding: '40px 24px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', marginBottom: 24 }}>
+            <CheckCircle2 size={40} />
+          </div>
+          <h2 style={{ marginBottom: 12, fontSize: '1.6rem', fontWeight: '800', color: 'var(--text)' }}>
+            Payment Verified!
+          </h2>
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: '1.6', marginBottom: 30 }}>
+            Thank you! Your payment for <strong>{checkoutTarget.displayName}</strong> has been successfully processed.
+            The template ZIP package has been compiled and emailed directly to:
+            <strong style={{ color: 'var(--accent)', display: 'block', marginTop: '10px', wordBreak: 'break-all', fontSize: '0.95rem' }}>{purchasedEmail}</strong>
+          </p>
+          <button type="button" className="btn-primary" style={{ width: '100%', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', height: '44px', borderRadius: '30px', border: 'none', cursor: 'pointer', fontWeight: '600' }} onClick={onClose}>
+            Back to Templates
+          </button>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div className="modal-mask" style={{ zIndex: 100000 }}>
-      <form className="glass-box" onSubmit={handleCheckout} style={{ maxWidth: '400px', width: '90%' }}>
-        <h2 style={{ marginBottom: 5, fontSize: '1.4rem', display: 'flex', alignItems: 'center', gap: 8 }}>
+      <form className="glass-box" onSubmit={handleCheckout} style={{ maxWidth: '420px', width: '90%', padding: '30px' }}>
+        <h2 style={{ marginBottom: 6, fontSize: '1.4rem', display: 'flex', alignItems: 'center', gap: 8, fontWeight: '700' }}>
           <Package size={22} className="text-accent" /> Checkout Securely
         </h2>
-        <p style={{ color: 'var(--text-muted)', marginBottom: 20, fontSize: '0.85rem' }}>
-          Purchase template license for <strong>{checkoutTarget.displayName}</strong>.
+        <p style={{ color: 'var(--text-muted)', marginBottom: 24, fontSize: '0.85rem' }}>
+          Get instant email delivery of <strong>{checkoutTarget.displayName}</strong>.
         </p>
 
-        <div style={{ background: 'var(--surface)', padding: '12px 16px', borderRadius: '8px', marginBottom: 20, display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <div style={{ background: 'var(--surface)', padding: '14px 18px', borderRadius: '12px', marginBottom: 24, display: 'flex', justifyContent: 'space-between', alignItems: 'center', border: '1px solid var(--border)' }}>
           <span style={{ fontSize: '0.9rem', color: 'var(--text-muted)' }}>License Price</span>
-          <span style={{ fontSize: '1.2rem', fontWeight: '700', color: 'var(--accent)' }}>
-            {checkoutTarget.price ? `$${checkoutTarget.price.toFixed(2)}` : '$19.99'}
+          <span style={{ fontSize: '1.25rem', fontWeight: '800', color: 'var(--accent)' }}>
+            {checkoutTarget.price ? `₹${checkoutTarget.price.toFixed(2)}` : '₹19.99'}
           </span>
         </div>
 
-        <div className="input-wrap">
-          <input
-            type="text"
-            className="input-field"
-            placeholder="Cardholder Full Name"
-            value={billingName}
-            onChange={e => setBillingName(e.target.value)}
-            required
-            disabled={billingProcessing}
-          />
-        </div>
-
-        <div className="input-wrap">
-          <input
-            type="text"
-            maxLength="19"
-            className="input-field"
-            placeholder="Card Number (4111 2222 3333 4444)"
-            value={billingCard}
-            onChange={e => {
-              let val = e.target.value.replace(/\D/g, '');
-              let matches = val.match(/\d{4,16}/g);
-              let match = (matches && matches[0]) || '';
-              let parts = [];
-              for (let i = 0, len = match.length; i < len; i += 4) {
-                parts.push(match.substring(i, i + 4));
-              }
-              if (parts.length > 0) {
-                setBillingCard(parts.join(' '));
-              } else {
-                setBillingCard(val);
-              }
-            }}
-            required
-            disabled={billingProcessing}
-          />
-        </div>
-
-        <div style={{ display: 'flex', gap: 10 }}>
-          <div className="input-wrap" style={{ flex: 1 }}>
-            <input
-              type="text"
-              maxLength="5"
-              className="input-field"
-              placeholder="MM/YY"
-              value={billingExpiry}
-              onChange={e => {
-                let val = e.target.value.replace(/\D/g, '');
-                if (val.length >= 2) {
-                  setBillingExpiry(val.substring(0, 2) + '/' + val.substring(2, 4));
-                } else {
-                  setBillingExpiry(val);
-                }
-              }}
-              required
-              disabled={billingProcessing}
-            />
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 16, marginBottom: 24 }}>
+          {/* Full Name Field */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <User size={18} style={{ position: 'absolute', left: '14px', color: nameError ? '#ef4444' : 'var(--text-muted)', opacity: 0.6 }} />
+              <input
+                type="text"
+                className="input-field"
+                placeholder="Full Name"
+                value={billingName}
+                onChange={e => handleNameChange(e.target.value)}
+                required
+                disabled={billingProcessing}
+                style={{ paddingLeft: '44px', margin: 0, borderColor: nameError ? '#ef4444' : 'var(--border)' }}
+              />
+            </div>
+            {nameError && (
+              <span style={{ color: '#ef4444', fontSize: '0.75rem', display: 'block', paddingLeft: '12px', textAlign: 'left' }}>
+                {nameError}
+              </span>
+            )}
           </div>
-          <div className="input-wrap" style={{ flex: 1 }}>
-            <input
-              type="password"
-              maxLength="3"
-              className="input-field"
-              placeholder="CVV"
-              value={billingCvv}
-              onChange={e => setBillingCvv(e.target.value.replace(/\D/g, ''))}
-              required
-              disabled={billingProcessing}
-            />
+
+          {/* Email Field */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Mail size={18} style={{ position: 'absolute', left: '14px', color: emailError ? '#ef4444' : 'var(--text-muted)', opacity: 0.6 }} />
+              <input
+                type="email"
+                className="input-field"
+                placeholder="Email (Theme ZIP will be sent here)"
+                value={billingEmail}
+                onChange={e => handleEmailChange(e.target.value)}
+                required
+                disabled={billingProcessing}
+                style={{ paddingLeft: '44px', margin: 0, borderColor: emailError ? '#ef4444' : 'var(--border)' }}
+              />
+            </div>
+            {emailError && (
+              <span style={{ color: '#ef4444', fontSize: '0.75rem', display: 'block', paddingLeft: '12px', textAlign: 'left' }}>
+                {emailError}
+              </span>
+            )}
+          </div>
+
+          {/* Phone Field */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 4 }}>
+            <div className="input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center' }}>
+              <Phone size={18} style={{ position: 'absolute', left: '14px', color: phoneError ? '#ef4444' : 'var(--text-muted)', opacity: 0.6 }} />
+              <input
+                type="tel"
+                className="input-field"
+                placeholder="Contact Number (10 to 14 digits)"
+                value={billingPhone}
+                onChange={e => handlePhoneChange(e.target.value)}
+                required
+                disabled={billingProcessing}
+                style={{ paddingLeft: '44px', margin: 0, borderColor: phoneError ? '#ef4444' : 'var(--border)' }}
+              />
+            </div>
+            {phoneError && (
+              <span style={{ color: '#ef4444', fontSize: '0.75rem', display: 'block', paddingLeft: '12px', textAlign: 'left' }}>
+                {phoneError}
+              </span>
+            )}
           </div>
         </div>
 
-        <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
-          <button type="button" className="btn-subtle" style={{ flex: 1 }} onClick={onClose} disabled={billingProcessing}>Cancel</button>
-          <button type="submit" className="btn-primary" style={{ flex: 2, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }} disabled={billingProcessing}>
-            {billingProcessing ? <RefreshCw size={16} className="spin" /> : <CheckCircle2 size={16} />}
-            {billingProcessing ? 'Processing...' : 'Pay License Fee'}
+        <div style={{ display: 'flex', gap: 12 }}>
+          <button type="button" className="btn-subtle" style={{ flex: 1, borderRadius: '30px', height: '44px' }} onClick={onClose} disabled={billingProcessing}>
+            Cancel
+          </button>
+          <button 
+            type="submit" 
+            className="btn-primary" 
+            style={{ 
+              flex: 2, 
+              display: 'flex', 
+              alignItems: 'center', 
+              justifyContent: 'center', 
+              gap: 8, 
+              height: '44px', 
+              borderRadius: '30px', 
+              background: isFormInvalid ? '#cbd5e1' : 'var(--accent-gradient)', 
+              border: 'none', 
+              cursor: isFormInvalid ? 'not-allowed' : 'pointer', 
+              color: isFormInvalid ? '#94a3b8' : '#fff', 
+              fontWeight: '600' 
+            }} 
+            disabled={billingProcessing || isFormInvalid}
+          >
+            {billingProcessing ? <RefreshCw size={16} className="spin" /> : <CreditCard size={16} />}
+            {billingProcessing ? 'Processing...' : 'Pay with Razorpay'}
           </button>
         </div>
       </form>

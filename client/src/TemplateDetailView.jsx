@@ -860,13 +860,13 @@ export default function TemplateDetailView({
                 </a>
                 
                 {/* Dynamically displays BUY NOW CTA showing template single license price (Image 3) */}
-                {p.isPaid ? (
+                {isAuth ? (
                   <button onClick={() => { if (onDownload) onDownload(p.id); }} className="lux-btn-gold">
                     DOWNLOAD ZIP
                   </button>
                 ) : (
                   <button onClick={() => setCheckoutTarget(p)} className="lux-btn-gold">
-                    BUY NOW — {p.price ? `$${p.price.toFixed(2)}` : '$19.99'}
+                    BUY NOW — {p.price ? `₹${p.price.toFixed(2)}` : '₹19.99'}
                   </button>
                 )}
               </div>

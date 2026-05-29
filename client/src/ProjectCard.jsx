@@ -119,10 +119,10 @@ export default function ProjectCard({
           <div style={{ display: 'flex', flexDirection: 'column' }}>
             <span style={{ fontSize: '0.65rem', color: 'var(--text-muted)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Price</span>
             <span style={{ fontSize: '1.1rem', fontWeight: '700', color: 'var(--text)' }}>
-              {p.price ? `$${p.price.toFixed(2)}` : '$19.99'}
+              {p.price ? `₹${p.price.toFixed(2)}` : '₹19.99'}
             </span>
           </div>
-          {p.isPaid ? (
+          {isAuth ? (
             <button onClick={(e) => { e.stopPropagation(); if (onDownload) onDownload(p.id); }} className="btn-primary" style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, height: '38px', fontSize: '0.8rem', padding: '0 12px', borderRadius: '30px', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', boxShadow: '0 4px 10px rgba(16, 185, 129, 0.2)', color: '#fff', border: 'none', cursor: 'pointer' }}>
               <Package size={14} /> Download ZIP
             </button>

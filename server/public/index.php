@@ -16,6 +16,31 @@ if ($_SERVER['REQUEST_METHOD'] === 'OPTIONS') {
     exit;
 }
 
+// Load environment variables from server/.env
+function loadEnv($path) {
+    if (!file_exists($path)) {
+        return;
+    }
+    $lines = file($path, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
+    foreach ($lines as $line) {
+        $line = trim($line);
+        if (empty($line) || strpos($line, '#') === 0) {
+            continue;
+        }
+        $parts = explode('=', $line, 2);
+        if (count($parts) === 2) {
+            $name = trim($parts[0]);
+            $value = trim($parts[1]);
+            if (!array_key_exists($name, $_SERVER) && !array_key_exists($name, $_ENV)) {
+                putenv("{$name}={$value}");
+                $_ENV[$name] = $value;
+                $_SERVER[$name] = $value;
+            }
+        }
+    }
+}
+loadEnv(__DIR__ . '/../.env');
+
 // Load Secure DB Infrastructure
 require_once __DIR__ . '/../core/Database.php';
 require_once __DIR__ . '/../core/Mailer.php';
@@ -868,6 +893,10 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $raw = file_get_contents("php://input");
     $body = json_decode($raw, true);
     $id = $body['id'] ?? '';
+    $name = trim($body['name'] ?? '');
+    $email = trim($body['email'] ?? '');
+    $phone = trim($body['phone'] ?? '');
+    $paymentId = $body['payment_id'] ?? '';
     
     if (empty($id)) {
         http_response_code(400);
@@ -875,10 +904,91 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
         exit;
     }
     
-    $stmt = $db->prepare("UPDATE templates SET is_paid = 1 WHERE id = ?");
-    $stmt->execute([$id]);
+    if (empty($name) || empty($phone)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "Billing Name and Contact Number are required."]);
+        exit;
+    }
     
-    echo json_encode(["status" => "success", "message" => "Payment successful! Template unlocked."]);
+    if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "A valid email address is required for delivery."]);
+        exit;
+    }
+
+    $stmt = $db->prepare("SELECT * FROM templates WHERE id = ? LIMIT 1");
+    $stmt->execute([$id]);
+    $template = $stmt->fetch();
+
+    if (!$template) {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Template not found."]);
+        exit;
+    }
+
+    $displayName = $template['display_name'] ?? $id;
+
+    // Dynamically locate or generate the template ZIP file
+    $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
+    if (!file_exists($zipPath)) {
+        $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
+        if (is_dir($sourceDir)) {
+            $zipsDir = __DIR__ . '/../data/zips';
+            if (!is_dir($zipsDir)) {
+                @mkdir($zipsDir, 0777, true);
+            }
+            
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+                $files = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                    RecursiveIteratorIterator::LEAVES_ONLY
+                );
+                foreach ($files as $name => $file) {
+                    if (!$file->isDir()) {
+                        $filePath = $file->getRealPath();
+                        // Ignore dashboard directory itself to prevent zipping dashboard into the template zip
+                        if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
+                            continue;
+                        }
+                        $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                        $zip->addFile($filePath, $relativePath);
+                    }
+                }
+                $zip->close();
+            }
+        }
+    }
+
+    if (!file_exists($zipPath)) {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Could not package the template ZIP file."]);
+        exit;
+    }
+
+    // Store transaction properly in project database (payments table)
+    try {
+        $payStmt = $db->prepare("INSERT INTO payments (template_id, name, email, phone, payment_id) VALUES (?, ?, ?, ?, ?)");
+        $payStmt->execute([$id, $name, $email, $phone, $paymentId]);
+    } catch (PDOException $e) {
+        error_log("SQLite payment insert failed: " . $e->getMessage());
+    }
+
+    // Construct the secure, expiring private download URL
+    $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+    $host = $_SERVER['HTTP_HOST'];
+    $subDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
+    $downloadUrl = $protocol . $host . $subDir . '/download/' . $id . '?email=' . urlencode($email) . '&pay_id=' . urlencode($paymentId);
+
+    // Deliver the secure download link via PHPMailer SMTP
+    $mailSent = Mailer::sendTemplateLink($email, $displayName, $downloadUrl);
+
+    if ($mailSent) {
+        echo json_encode(["status" => "success", "message" => "Payment successful! Template download link has been sent to your email."]);
+    } else {
+        http_response_code(500);
+        echo json_encode(["status" => "error", "message" => "Payment succeeded, but template email delivery failed. Please check Mailer.php settings."]);
+    }
     exit;
 }
 
@@ -895,9 +1005,22 @@ if (preg_match('/^\/download\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
         exit;
     }
     
-    if (!$template['is_paid']) {
+    $email = $_GET['email'] ?? '';
+    $payId = $_GET['pay_id'] ?? '';
+
+    if (empty($email) || empty($payId)) {
         http_response_code(403);
-        echo json_encode(["status" => "error", "message" => "Payment required to download this template."]);
+        echo json_encode(["status" => "error", "message" => "Authorization parameters missing."]);
+        exit;
+    }
+
+    $payCheck = $db->prepare("SELECT COUNT(*) FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
+    $payCheck->execute([$id, $email, $payId]);
+    $isAuthorized = $payCheck->fetchColumn() > 0;
+
+    if (!$isAuthorized) {
+        http_response_code(403);
+        echo json_encode(["status" => "error", "message" => "Invalid or expired secure download link."]);
         exit;
     }
     
@@ -948,9 +1071,9 @@ if (preg_match('/^\/download\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
     header('Content-Length: ' . filesize($zipPath));
     readfile($zipPath);
     
-    // Reset payment state so it locks back to "Buy Now" for next download
-    $stmt = $db->prepare("UPDATE templates SET is_paid = 0 WHERE id = ?");
-    $stmt->execute([$id]);
+    // Delete the one-time payment download permission to invalidate the link immediately
+    $delStmt = $db->prepare("DELETE FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
+    $delStmt->execute([$id, $email, $payId]);
     exit;
 }
 

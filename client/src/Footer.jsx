@@ -50,30 +50,6 @@ export default function Footer({ isAuth }) {
           © {new Date().getFullYear()} DEPLOY ENGINE. All Rights Reserved. Crafted for Bespoke Cloud Architectures.
         </p>
 
-        {isAuth && (
-          <button
-            onClick={handleLogout}
-            style={{
-              background: 'rgba(239, 68, 68, 0.08)',
-              border: '1px solid rgba(239, 68, 68, 0.2)',
-              color: '#ef4444',
-              borderRadius: '20px',
-              padding: '6px 14px',
-              fontSize: '0.75rem',
-              fontWeight: 600,
-              cursor: 'pointer',
-              display: 'inline-flex',
-              alignItems: 'center',
-              gap: '4px',
-              transition: 'all 0.2s',
-              outline: 'none'
-            }}
-            onMouseEnter={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.15)'}
-            onMouseLeave={e => e.currentTarget.style.background = 'rgba(239, 68, 68, 0.08)'}
-          >
-            SIGN OUT SESSION
-          </button>
-        )}
       </div>
 
       <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>
