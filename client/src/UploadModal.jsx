@@ -29,7 +29,7 @@ export default function UploadModal({
           <input name="projectName" className="input-field" placeholder="Internal Label (Display Name)" required />
         </div>
         <div className="input-wrap">
-          <input name="price" type="number" step="0.01" min="0" defaultValue="19.99" className="input-field" placeholder="Price (USD)" required />
+          <input name="price" type="number" step="0.01" min="0" className="input-field" placeholder="Price (Rupee)" required />
         </div>
         <div style={{ marginBottom: 20 }}>
           <label style={{ fontSize: '0.85rem', fontWeight: '600', color: 'var(--text-muted)', display: 'block', marginBottom: 8 }}>Select Categories (Select multiple)</label>

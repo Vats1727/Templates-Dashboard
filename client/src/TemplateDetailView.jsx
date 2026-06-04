@@ -16,7 +16,8 @@ export default function TemplateDetailView({
   dbCategories = [],
   setCheckoutTarget,
   handleProjectUpdate,
-  onDownload
+  onDownload,
+  handleLogout
 }) {
   const p = project;
 
@@ -583,10 +584,7 @@ export default function TemplateDetailView({
               {adminMode === 'preview' ? 'ADMIN PANEL' : 'SHOWCASE MODE'}
             </button>
             <button
-              onClick={() => {
-                localStorage.removeItem('dash_auth');
-                window.location.reload();
-              }}
+              onClick={handleLogout}
               style={{
                 background: 'none',
                 border: '1px solid #ef4444',

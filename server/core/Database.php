@@ -101,6 +101,23 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
+        // Migrations for payments table license keys
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN license_key TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN license_used INTEGER DEFAULT 0");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN license_domain TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN license_activated_at DATETIME DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
         // Clean up any test payment residues from global templates
         self::$pdo->exec("UPDATE templates SET is_paid = 0");
 

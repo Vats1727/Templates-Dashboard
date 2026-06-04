@@ -92,7 +92,7 @@ export default function CredentialEditor({ project, onSave, isAuth, isOpen, onTo
                 step="0.01"
                 min="0"
                 className="input-field"
-                placeholder="Price (USD)"
+                placeholder="Price (Rupee)"
                 style={{ fontSize: '0.8rem', height: '32px', borderRadius: '6px' }}
                 value={price}
                 onChange={e => setPrice(e.target.value)}

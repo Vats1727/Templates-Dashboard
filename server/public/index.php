@@ -52,14 +52,12 @@ $db = Database::getConnection(); // Automatic system boot & seed
 // ==================================================================
 // 🚀 LIVE PRODUCTION CONFIG (FOR IDEALCLINICRAJKOT.COM)
 // ==================================================================
-/*
 $CONFIG_SUBFOLDER_PATH = ""; 
 $rootDir = realpath(__DIR__ . '/../../'); // ✅ UP 2 levels (Maps directly to public_html where siblings live)
-*/
 
 // 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
-$CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
-$rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels
+// $CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
+// $rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels
 
 
 $dataPath = __DIR__ . '/../data/projects.json';
@@ -889,6 +887,18 @@ if ($pathInfo === '/upload' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     exit;
 }
 
+function generateLicenseKey() {
+    $chars = "ABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789";
+    $key = "LIC-";
+    for ($i = 0; $i < 4; $i++) {
+        for ($j = 0; $j < 4; $j++) {
+            $key .= $chars[rand(0, strlen($chars) - 1)];
+        }
+        if ($i < 3) $key .= "-";
+    }
+    return $key;
+}
+
 if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $raw = file_get_contents("php://input");
     $body = json_decode($raw, true);
@@ -898,20 +908,25 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $phone = trim($body['phone'] ?? '');
     $paymentId = $body['payment_id'] ?? '';
     
+    error_log("[Dashboard /pay] Endpoint reached. Template ID: '$id', Name: '$name', Email: '$email', Phone: '$phone', Payment ID: '$paymentId'");
+    
     if (empty($id)) {
         http_response_code(400);
+        error_log("[Dashboard /pay] Bad request: Template ID is missing.");
         echo json_encode(["status" => "error", "message" => "Template ID is required."]);
         exit;
     }
     
     if (empty($name) || empty($phone)) {
         http_response_code(400);
+        error_log("[Dashboard /pay] Bad request: billing name or phone is empty.");
         echo json_encode(["status" => "error", "message" => "Billing Name and Contact Number are required."]);
         exit;
     }
     
     if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
         http_response_code(400);
+        error_log("[Dashboard /pay] Bad request: invalid or empty email '$email'.");
         echo json_encode(["status" => "error", "message" => "A valid email address is required for delivery."]);
         exit;
     }
@@ -922,6 +937,7 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
 
     if (!$template) {
         http_response_code(404);
+        error_log("[Dashboard /pay] Template '$id' not found in database.");
         echo json_encode(["status" => "error", "message" => "Template not found."]);
         exit;
     }
@@ -931,6 +947,7 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     // Dynamically locate or generate the template ZIP file
     $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
     if (!file_exists($zipPath)) {
+        error_log("[Dashboard /pay] ZIP file not found at path '$zipPath'. Attempting to generate from source directory...");
         $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
         if (is_dir($sourceDir)) {
             $zipsDir = __DIR__ . '/../data/zips';
@@ -956,22 +973,33 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
                     }
                 }
                 $zip->close();
+                error_log("[Dashboard /pay] Successfully created ZIP archive at '$zipPath'.");
+            } else {
+                error_log("[Dashboard /pay] Failed to open ZipArchive at '$zipPath' for creation.");
             }
+        } else {
+            error_log("[Dashboard /pay] Source directory '$sourceDir' does not exist. Cannot package ZIP.");
         }
     }
 
     if (!file_exists($zipPath)) {
         http_response_code(500);
+        error_log("[Dashboard /pay] ZIP packaging failed. File does not exist at '$zipPath'.");
         echo json_encode(["status" => "error", "message" => "Could not package the template ZIP file."]);
         exit;
     }
 
+    // Generate unique license key
+    $licenseKey = generateLicenseKey();
+    error_log("[Dashboard /pay] Generated license key: '$licenseKey'");
+
     // Store transaction properly in project database (payments table)
     try {
-        $payStmt = $db->prepare("INSERT INTO payments (template_id, name, email, phone, payment_id) VALUES (?, ?, ?, ?, ?)");
-        $payStmt->execute([$id, $name, $email, $phone, $paymentId]);
+        $payStmt = $db->prepare("INSERT INTO payments (template_id, name, email, phone, payment_id, license_key) VALUES (?, ?, ?, ?, ?, ?)");
+        $payStmt->execute([$id, $name, $email, $phone, $paymentId, $licenseKey]);
+        error_log("[Dashboard /pay] Successfully stored payment record in database.");
     } catch (PDOException $e) {
-        error_log("SQLite payment insert failed: " . $e->getMessage());
+        error_log("[Dashboard /pay] SQLite payment insert failed: " . $e->getMessage());
     }
 
     // Construct the secure, expiring private download URL
@@ -980,15 +1008,97 @@ if ($pathInfo === '/pay' && $_SERVER['REQUEST_METHOD'] === 'POST') {
     $subDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
     $downloadUrl = $protocol . $host . $subDir . '/download/' . $id . '?email=' . urlencode($email) . '&pay_id=' . urlencode($paymentId);
 
+    error_log("[Dashboard /pay] Generated secure download URL: '$downloadUrl'");
+
     // Deliver the secure download link via PHPMailer SMTP
-    $mailSent = Mailer::sendTemplateLink($email, $displayName, $downloadUrl);
+    $logFile = __DIR__ . '/../data/mail_log.txt';
+    $logMsg = "[" . date('Y-m-d H:i:s') . "] Attempting template email to $email. Key: $licenseKey. URL: $downloadUrl\n";
+    file_put_contents($logFile, $logMsg, FILE_APPEND);
+
+    error_log("[Dashboard /pay] Initiating Mailer::sendTemplateLink to '$email'...");
+    $mailSent = Mailer::sendTemplateLink($email, $displayName, $downloadUrl, $licenseKey);
 
     if ($mailSent) {
+        $successMsg = "[" . date('Y-m-d H:i:s') . "] SUCCESS: Email sent to $email\n";
+        $successMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
+        file_put_contents($logFile, $successMsg, FILE_APPEND);
+        error_log("[Dashboard /pay] SUCCESS: Email sent successfully to '$email'.");
         echo json_encode(["status" => "success", "message" => "Payment successful! Template download link has been sent to your email."]);
     } else {
+        $failMsg = "[" . date('Y-m-d H:i:s') . "] FAILURE: Email failed to send. Error: " . Mailer::$lastError . "\n";
+        $failMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
+        file_put_contents($logFile, $failMsg, FILE_APPEND);
+        error_log("[Dashboard /pay] FAILURE: Email failed to send to '$email'. Error: " . Mailer::$lastError);
         http_response_code(500);
-        echo json_encode(["status" => "error", "message" => "Payment succeeded, but template email delivery failed. Please check Mailer.php settings."]);
+        echo json_encode(["status" => "error", "message" => "Payment succeeded, but template email delivery failed. Error details: " . Mailer::$lastError]);
     }
+    exit;
+}
+
+if ($pathInfo === '/verify-license' && $_SERVER['REQUEST_METHOD'] === 'POST') {
+    $raw = file_get_contents("php://input");
+    $body = json_decode($raw, true);
+    $licenseKey = trim($body['license_key'] ?? '');
+    $domain = trim($body['domain'] ?? '');
+    
+    if (empty($licenseKey) || empty($domain)) {
+        http_response_code(400);
+        echo json_encode(["status" => "error", "message" => "License key and domain are required for verification."]);
+        exit;
+    }
+    
+    $stmt = $db->prepare("SELECT * FROM payments WHERE license_key = ? LIMIT 1");
+    $stmt->execute([$licenseKey]);
+    $payment = $stmt->fetch();
+    
+    if (!$payment) {
+        http_response_code(404);
+        echo json_encode(["status" => "error", "message" => "Invalid license key. Please check your purchase receipt."]);
+        exit;
+    }
+    
+    $used = (int)$payment['license_used'];
+    $storedDomain = $payment['license_domain'];
+    
+    // Clean both domains for comparison (strip protocol, www, and port)
+    $cleanFn = function($d) {
+        $d = preg_replace('/^https?:\/\//i', '', strtolower(trim($d)));
+        $d = preg_replace('/^www\./i', '', $d);
+        return explode(':', $d)[0];
+    };
+    
+    $cleanNewDomain = $cleanFn($domain);
+    
+    if ($used === 1) {
+        $cleanStoredDomain = $cleanFn($storedDomain);
+        
+        if ($cleanNewDomain !== $cleanStoredDomain) {
+            http_response_code(403);
+            echo json_encode([
+                "status" => "error", 
+                "message" => "This license key has already been activated on another domain: " . $storedDomain
+            ]);
+            exit;
+        }
+        
+        // Same domain: permit reactivation/re-validation
+        echo json_encode([
+            "status" => "success", 
+            "message" => "License key verified (re-activation).", 
+            "activation_token" => md5($licenseKey . $cleanNewDomain)
+        ]);
+        exit;
+    }
+    
+    // First time activation: record activation details
+    $update = $db->prepare("UPDATE payments SET license_used = 1, license_domain = ?, license_activated_at = ? WHERE id = ?");
+    $update->execute([$domain, date('Y-m-d H:i:s'), $payment['id']]);
+    
+    echo json_encode([
+        "status" => "success", 
+        "message" => "License key activated successfully.", 
+        "activation_token" => md5($licenseKey . $cleanNewDomain)
+    ]);
     exit;
 }
 
@@ -1005,23 +1115,30 @@ if (preg_match('/^\/download\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
         exit;
     }
     
-    $email = $_GET['email'] ?? '';
-    $payId = $_GET['pay_id'] ?? '';
+    $isAdmin = isset($_SESSION['user_id']) || 
+               (isset($_SERVER['HTTP_HOST']) && 
+                (strpos($_SERVER['HTTP_HOST'], 'localhost') === 0 || 
+                 strpos($_SERVER['HTTP_HOST'], '127.0.0.1') === 0));
+    
+    if (!$isAdmin) {
+        $email = $_GET['email'] ?? '';
+        $payId = $_GET['pay_id'] ?? '';
 
-    if (empty($email) || empty($payId)) {
-        http_response_code(403);
-        echo json_encode(["status" => "error", "message" => "Authorization parameters missing."]);
-        exit;
-    }
+        if (empty($email) || empty($payId)) {
+            http_response_code(403);
+            echo json_encode(["status" => "error", "message" => "Authorization parameters missing."]);
+            exit;
+        }
 
-    $payCheck = $db->prepare("SELECT COUNT(*) FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
-    $payCheck->execute([$id, $email, $payId]);
-    $isAuthorized = $payCheck->fetchColumn() > 0;
+        $payCheck = $db->prepare("SELECT COUNT(*) FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
+        $payCheck->execute([$id, $email, $payId]);
+        $isAuthorized = $payCheck->fetchColumn() > 0;
 
-    if (!$isAuthorized) {
-        http_response_code(403);
-        echo json_encode(["status" => "error", "message" => "Invalid or expired secure download link."]);
-        exit;
+        if (!$isAuthorized) {
+            http_response_code(403);
+            echo json_encode(["status" => "error", "message" => "Invalid or expired secure download link."]);
+            exit;
+        }
     }
     
     $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
@@ -1071,9 +1188,11 @@ if (preg_match('/^\/download\/(.+)$/', $pathInfo, $matches) && $_SERVER['REQUEST
     header('Content-Length: ' . filesize($zipPath));
     readfile($zipPath);
     
-    // Delete the one-time payment download permission to invalidate the link immediately
-    $delStmt = $db->prepare("DELETE FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
-    $delStmt->execute([$id, $email, $payId]);
+    if (!$isAdmin) {
+        // Delete the one-time payment download permission to invalidate the link immediately
+        $delStmt = $db->prepare("DELETE FROM payments WHERE template_id = ? AND email = ? AND payment_id = ?");
+        $delStmt->execute([$id, $email, $payId]);
+    }
     exit;
 }
 

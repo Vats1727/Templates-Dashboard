@@ -15,20 +15,22 @@ import TemplateDetailView from './TemplateDetailView';
 import Footer from './Footer';
 
 const getApiBase = () => {
-  /* 🚀 LIVE PRODUCTION DEPLOYMENT (Root Mode)
+  // 🚀 LIVE PRODUCTION DEPLOYMENT (Root Mode)
   return '/server/public';
-  */
 
+  /*
   // 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
   const subPath = import.meta.env.VITE_SUBFOLDER_PATH || "/Club_Folder_hijama_trivenibrass_v2";
   if (window.location.port === '5173') {
     return 'http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public';
   }
   return `${subPath}/dashboard/server/public`;
+  */
 };
 
 const API_URL = getApiBase();
-const SUB_PATH = "/Club_Folder_hijama_trivenibrass_v2"; // 🏠 LOCALHOST DEVELOPMENT
+const SUB_PATH = ""; // 🚀 LIVE PRODUCTION DEPLOYMENT
+// const SUB_PATH = "/Club_Folder_hijama_trivenibrass_v2"; // 🏠 LOCALHOST DEVELOPMENT
 
 const getIconUrl = (iconPath) => {
   if (!iconPath) return null;
@@ -127,6 +129,13 @@ export default function App() {
     setSelectedProjectDetail(null);
   }, [activeView]);
 
+  // If user is not authenticated, restrict activeView to projects
+  useEffect(() => {
+    if (!isAuth && activeView !== 'projects') {
+      setActiveView('projects');
+    }
+  }, [isAuth, activeView]);
+
   const fetchDbCategories = async () => {
     try {
       const res = await fetch(`${API_URL}/categories`);
@@ -214,6 +223,8 @@ export default function App() {
   const handleLogout = () => {
     localStorage.removeItem('dash_auth');
     setIsAuth(false);
+    setActiveView('projects');
+    window.location.href = './login.html';
   };
 
   const handleUpload = async (e) => {
@@ -303,6 +314,7 @@ export default function App() {
             setSelectedProjectDetail(prev => prev && prev.id === id ? { ...prev, ...updates } : prev);
           }}
           onDownload={handleDownloadTrigger}
+          handleLogout={handleLogout}
         />
         <CheckoutModal
           checkoutTarget={checkoutTarget}

@@ -115,29 +115,51 @@ export default function CheckoutModal({
       description: "Secure License Purchase",
       image: "./Favicon_Logo.png",
       handler: async function (response) {
+        console.log("💰 [Razorpay Payment Success] Authorized. Payment ID:", response.razorpay_payment_id);
+        console.log("📦 [Checkout Info] Template ID:", checkoutTarget.id, "Name:", billingName, "Email:", billingEmail);
         showToast("Payment authorized. Dispatching template package to email...");
         try {
+          const payload = {
+            id: checkoutTarget.id,
+            name: billingName,
+            email: billingEmail,
+            phone: billingPhone,
+            payment_id: response.razorpay_payment_id
+          };
+          console.log("📤 [API Request] Posting to /pay at URL:", `${apiUrl}/pay`, "with payload:", payload);
+
           const res = await fetch(`${apiUrl}/pay`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
-            body: JSON.stringify({
-              id: checkoutTarget.id,
-              name: billingName,
-              email: billingEmail,
-              phone: billingPhone,
-              payment_id: response.razorpay_payment_id
-            })
+            body: JSON.stringify(payload)
           });
-          const data = await res.json();
-          if (data.status === 'success') {
+
+          console.log("📥 [API Response] HTTP Status:", res.status, "Status Text:", res.statusText);
+          const responseText = await res.text();
+          console.log("📥 [API Response] Raw Body:", responseText);
+
+          let data;
+          try {
+            data = JSON.parse(responseText);
+          } catch (jsonErr) {
+            console.error("❌ [JSON Parse Error] Server did not return valid JSON. Raw response:", responseText);
+            throw new Error("Invalid response format from server.");
+          }
+
+          if (data && data.status === 'success') {
+            console.log("✅ [Checkout Success] Template successfully processed and email sent to", billingEmail);
+            console.log("ℹ️ [Server Success Message]:", data.message);
             setPurchasedEmail(billingEmail);
             setPaymentSuccess(true);
             if (onSuccess) onSuccess();
           } else {
-            showToast(data.message || "Failed to process payment details.", "error");
+            console.error("⚠️ [Payment API Error] Server returned error status:", data ? data.status : "unknown");
+            console.error("⚠️ [Payment API Error] Detailed Mailer Failure Message:", data ? data.message : "No message provided");
+            showToast(data ? data.message : "Failed to process payment details.", "error");
           }
         } catch (err) {
-          showToast("Failed to reach server to verify transaction.", "error");
+          console.error("❌ [Payment Checkout Error] Failed to process/verify transaction:", err);
+          showToast(err.message || "Failed to reach server to verify transaction.", "error");
         } finally {
           setBillingProcessing(false);
         }
