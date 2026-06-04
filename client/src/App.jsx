@@ -16,21 +16,19 @@ import Footer from './Footer';
 
 const getApiBase = () => {
   // 🚀 LIVE PRODUCTION DEPLOYMENT (Root Mode)
-  return '/server/public';
+  // return '/server/public';
 
-  /*
   // 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
   const subPath = import.meta.env.VITE_SUBFOLDER_PATH || "/Club_Folder_hijama_trivenibrass_v2";
   if (window.location.port === '5173') {
     return 'http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public';
   }
   return `${subPath}/dashboard/server/public`;
-  */
 };
 
 const API_URL = getApiBase();
-const SUB_PATH = ""; // 🚀 LIVE PRODUCTION DEPLOYMENT
-// const SUB_PATH = "/Club_Folder_hijama_trivenibrass_v2"; // 🏠 LOCALHOST DEVELOPMENT
+// const SUB_PATH = ""; // 🚀 LIVE PRODUCTION DEPLOYMENT
+const SUB_PATH = "/Club_Folder_hijama_trivenibrass_v2"; // 🏠 LOCALHOST DEVELOPMENT
 
 const getIconUrl = (iconPath) => {
   if (!iconPath) return null;
