@@ -1,0 +1,561 @@
+<?php
+
+require_once __DIR__ . '/../config/database.php';
+require_once __DIR__ . '/../helpers/response.php';
+require_once __DIR__ . '/../helpers/project.php';
+require_once __DIR__ . '/../helpers/Mailer.php';
+require_once __DIR__ . '/../models/Template.php';
+require_once __DIR__ . '/../models/Payment.php';
+
+class ProjectController {
+    private $db;
+    private $template;
+
+    public function __construct() {
+        $database = new Database();
+        $this->db = $database->connect();
+        $this->template = new Template($this->db);
+    }
+
+    public function updateDetails($id) {
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        
+        $description = $body['description'] ?? 'No description provided.';
+        $features = isset($body['features']) ? json_encode($body['features']) : '[]';
+        
+        $this->template->updateDetails($description, $features, $id);
+        
+        jsonResponse(["status" => "success", "message" => "Details updated."]);
+    }
+
+    public function uploadScreenshot($id) {
+        if (!isset($_FILES['screenshotFile']) || $_FILES['screenshotFile']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(["status" => "error", "message" => "Invalid screenshot file."], 400);
+            return;
+        }
+        
+        $screenshotsDir = __DIR__ . '/../public/uploads/screenshots/' . $id;
+        if (!is_dir($screenshotsDir)) {
+            @mkdir($screenshotsDir, 0777, true);
+        }
+        
+        $fileName = uniqid() . '_' . preg_replace('/[^A-Za-z0-9_\.]/', '_', $_FILES['screenshotFile']['name']);
+        $targetPath = $screenshotsDir . '/' . $fileName;
+        
+        if (@move_uploaded_file($_FILES['screenshotFile']['tmp_name'], $targetPath)) {
+            $currentScreenshotsJson = $this->template->getScreenshots($id) ?: '[]';
+            $screenshots = json_decode($currentScreenshotsJson, true) ?: [];
+            
+            $relativeUrl = "/server/public/uploads/screenshots/" . $id . "/" . $fileName;
+            $newObject = ["url" => $relativeUrl, "description" => ""];
+            $screenshots[] = $newObject;
+            
+            $this->template->updateScreenshots(json_encode($screenshots), $id);
+            
+            jsonResponse(["status" => "success", "message" => "Screenshot uploaded.", "screenshot" => $newObject]);
+        } else {
+            jsonResponse(["status" => "error", "message" => "Failed to save file."], 500);
+        }
+    }
+
+    public function deleteScreenshot($id) {
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        $urlToDelete = $body['url'] ?? '';
+        
+        if (empty($urlToDelete)) {
+            jsonResponse(["status" => "error", "message" => "URL to delete is required."], 400);
+            return;
+        }
+        
+        $currentScreenshotsJson = $this->template->getScreenshots($id) ?: '[]';
+        $screenshots = json_decode($currentScreenshotsJson, true) ?: [];
+        
+        $newScreenshots = array_values(array_filter($screenshots, function($item) use ($urlToDelete) {
+            if (is_array($item)) {
+                return ($item['url'] ?? '') !== $urlToDelete;
+            }
+            return $item !== $urlToDelete;
+        }));
+        
+        $filePath = __DIR__ . '/../..' . str_replace('/server', '', $urlToDelete);
+        if (file_exists($filePath)) {
+            @unlink($filePath);
+        }
+        
+        $this->template->updateScreenshots(json_encode($newScreenshots), $id);
+        
+        jsonResponse(["status" => "success", "message" => "Screenshot removed."]);
+    }
+
+    public function updateScreenshotDescriptions($id) {
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        $updatedScreenshots = $body['screenshots'] ?? null;
+        
+        if ($updatedScreenshots === null || !is_array($updatedScreenshots)) {
+            jsonResponse(["status" => "error", "message" => "Screenshots list array is required."], 400);
+            return;
+        }
+        
+        $cleanList = [];
+        foreach ($updatedScreenshots as $s) {
+            if (is_array($s)) {
+                $cleanList[] = [
+                    "url" => $s['url'] ?? '',
+                    "description" => trim($s['description'] ?? '')
+                ];
+            }
+        }
+        
+        // Original logic updates both screenshots and updated_at
+        $stmt = $this->db->prepare("UPDATE templates SET screenshots = ?, updated_at = ? WHERE id = ?");
+        $stmt->execute([json_encode($cleanList), date('Y-m-d H:i:s'), $id]);
+        
+        jsonResponse(["status" => "success", "message" => "Screenshot descriptions saved."]);
+    }
+
+    public function uploadPreviewImage($id) {
+        if (!isset($_FILES['previewImageFile']) || $_FILES['previewImageFile']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(["status" => "error", "message" => "Invalid cover image file."], 400);
+            return;
+        }
+        
+        $previewsDir = __DIR__ . '/../public/uploads/previews/' . $id;
+        if (!is_dir($previewsDir)) {
+            @mkdir($previewsDir, 0777, true);
+        }
+        
+        $fileName = uniqid() . '_' . preg_replace('/[^A-Za-z0-9_\.]/', '_', $_FILES['previewImageFile']['name']);
+        $targetPath = $previewsDir . '/' . $fileName;
+        
+        if (@move_uploaded_file($_FILES['previewImageFile']['tmp_name'], $targetPath)) {
+            $relativeUrl = "/server/public/uploads/previews/" . $id . "/" . $fileName;
+            
+            // Purge old previews from disk to save space
+            $oldPreview = $this->template->getPreviewImage($id);
+            if ($oldPreview && strpos($oldPreview, '/server/public/uploads/previews/') === 0) {
+                $oldPath = __DIR__ . '/../..' . str_replace('/server', '', $oldPreview);
+                if (file_exists($oldPath)) @unlink($oldPath);
+            }
+            
+            $this->template->updatePreviewImage($relativeUrl, $id);
+            
+            jsonResponse(["status" => "success", "message" => "Cover image uploaded.", "url" => $relativeUrl]);
+        } else {
+            jsonResponse(["status" => "error", "message" => "Failed to save file."], 500);
+        }
+    }
+
+    public function deletePreviewImage($id) {
+        $oldPreview = $this->template->getPreviewImage($id);
+        if ($oldPreview && strpos($oldPreview, '/server/public/uploads/previews/') === 0) {
+            $oldPath = __DIR__ . '/../..' . str_replace('/server', '', $oldPreview);
+            if (file_exists($oldPath)) @unlink($oldPath);
+        }
+        
+        $stmt = $this->db->prepare("UPDATE templates SET preview_image = NULL, updated_at = ? WHERE id = ?");
+        $stmt->execute([date('Y-m-d H:i:s'), $id]);
+        
+        jsonResponse(["status" => "success", "message" => "Cover image deleted."]);
+    }
+
+    public function getProjects() {
+        $rows = $this->template->getAll();
+        $mapped = array_map('mapTemplateRow', $rows);
+        jsonResponse(["status" => "success", "data" => $mapped]);
+    }
+
+    public function deleteProject($id) {
+        global $rootDir;
+        if ($id === 'dashboard') { return; }
+        $targetDir = $rootDir . DIRECTORY_SEPARATOR . $id;
+        if (is_dir($targetDir)) rrmdir($targetDir);
+        
+        // Also remove the secure ZIP backup if it exists
+        $zipBackup = __DIR__ . '/../data/zips/' . $id . '.zip';
+        if (file_exists($zipBackup)) @unlink($zipBackup);
+
+        // Robustly remove all uploaded screenshots folders of its related images
+        $screenshotsDir = __DIR__ . '/../public/uploads/screenshots/' . $id;
+        if (is_dir($screenshotsDir)) rrmdir($screenshotsDir);
+        
+        $this->template->delete($id);
+        jsonResponse(["status" => "success", "message" => "Purged successfully."]);
+    }
+
+    public function updateProject($id) {
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        
+        $existing = $this->template->find($id);
+        
+        if ($existing) {
+            $adminEmail = $body['adminEmail'] ?? '';
+            $adminPassword = $body['adminPassword'] ?? '';
+            $displayName = $body['displayName'] ?? $existing['display_name'];
+            $price = isset($body['price']) ? floatval($body['price']) : floatval($existing['price']);
+            $category = $body['category'] ?? $existing['category'];
+            
+            $screenshotsVal = $existing['screenshots'] ?? '[]';
+            if (isset($body['screenshots']) && is_array($body['screenshots'])) {
+                $cleanList = [];
+                foreach ($body['screenshots'] as $s) {
+                    if (is_array($s)) {
+                        $cleanList[] = [
+                            "url" => $s['url'] ?? '',
+                            "description" => trim($s['description'] ?? '')
+                        ];
+                    }
+                }
+                $screenshotsVal = json_encode($cleanList);
+            }
+            
+            $this->template->updateMetadata($displayName, $price, $adminEmail, $adminPassword, $category, $screenshotsVal, $id);
+            jsonResponse(["status" => "success", "message" => "Metadata saved."]);
+        } else {
+            jsonResponse(["status" => "error", "message" => "Project not found."], 404);
+        }
+    }
+
+    public function upload() {
+        global $rootDir;
+        $providedName = $_POST['projectName'] ?? 'Unknown';
+        $category = $_POST['category'] ?? 'General';
+        $price = isset($_POST['price']) ? floatval($_POST['price']) : 19.99;
+        
+        if (!isset($_FILES['zipFile']) || $_FILES['zipFile']['error'] !== UPLOAD_ERR_OK) {
+            jsonResponse(["status" => "error", "message" => "File error"], 400);
+            return;
+        }
+        $tempBase = $rootDir . DIRECTORY_SEPARATOR . 'dashboard' . DIRECTORY_SEPARATOR . 'server' . DIRECTORY_SEPARATOR . 'temp_' . uniqid();
+        @mkdir($tempBase, 0777, true);
+        
+        $zip = new ZipArchive;
+        if ($zip->open($_FILES['zipFile']['tmp_name']) === TRUE) {
+            $zip->extractTo($tempBase);
+            $zip->close();
+      
+            $items = array_values(array_diff(scandir($tempBase), array('.', '..')));
+            $actualName = pathinfo($_FILES['zipFile']['name'], PATHINFO_FILENAME);
+            $sourcePath = "";
+      
+            if (count($items) === 1 && is_dir($tempBase . DIRECTORY_SEPARATOR . $items[0])) {
+                $sourcePath = $tempBase . DIRECTORY_SEPARATOR . $items[0];
+            } else {
+                $sourcePath = $tempBase;
+            }
+      
+            $finalTarget = $rootDir . DIRECTORY_SEPARATOR . $actualName;
+            if (is_dir($finalTarget)) rrmdir($finalTarget);
+            if (!is_dir($finalTarget)) @mkdir($finalTarget, 0777, true);
+      
+            if (is_dir($sourcePath)) {
+                $iterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($sourcePath, RecursiveDirectoryIterator::SKIP_DOTS), RecursiveIteratorIterator::SELF_FIRST);
+                foreach ($iterator as $item) {
+                    $dest = $finalTarget . DIRECTORY_SEPARATOR . $iterator->getSubPathName();
+                    if ($item->isDir()){
+                        if (!is_dir($dest)) @mkdir($dest, 0777, true);
+                    } else {
+                        @copy($item, $dest);
+                    }
+                }
+            }
+            @rrmdir($tempBase);
+      
+            // 🔍 CRAWL FOR ICONS & PREVIEWS NOW
+            $foundIcon = discoverIcon($finalTarget, $actualName);
+            $foundPreview = discoverPreviewImage($finalTarget, $actualName);
+      
+            // Save the uploaded ZIP file securely
+            $zipsDir = __DIR__ . '/../data/zips';
+            if (!is_dir($zipsDir)) {
+                @mkdir($zipsDir, 0777, true);
+            }
+            @copy($_FILES['zipFile']['tmp_name'], $zipsDir . DIRECTORY_SEPARATOR . $actualName . '.zip');
+      
+            // Check if template exists in SQLite
+            if ($this->template->exists($actualName)) {
+                $this->template->updateUpload($providedName, $foundIcon, $foundPreview, $category, $price, $actualName);
+            } else {
+                $this->template->create($actualName, $providedName, "/" . $actualName . "/", "/" . $actualName . "/admin", $foundIcon, $foundPreview, $category, $price);
+            }
+      
+            jsonResponse(["status" => "success", "message" => "Deployed to /$actualName/"]);
+        } else {
+            @rrmdir($tempBase);
+            jsonResponse(["status" => "error", "message" => "Extraction execution failed."], 500);
+        }
+    }
+
+    public function pay() {
+        global $rootDir;
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        $id = $body['id'] ?? '';
+        $name = trim($body['name'] ?? '');
+        $email = trim($body['email'] ?? '');
+        $phone = trim($body['phone'] ?? '');
+        $paymentId = $body['payment_id'] ?? '';
+        
+        error_log("[Dashboard /pay] Endpoint reached. Template ID: '$id', Name: '$name', Email: '$email', Phone: '$phone', Payment ID: '$paymentId'");
+        
+        if (empty($id)) {
+            error_log("[Dashboard /pay] Bad request: Template ID is missing.");
+            jsonResponse(["status" => "error", "message" => "Template ID is required."], 400);
+            return;
+        }
+        
+        if (empty($name) || empty($phone)) {
+            error_log("[Dashboard /pay] Bad request: billing name or phone is empty.");
+            jsonResponse(["status" => "error", "message" => "Billing Name and Contact Number are required."], 400);
+            return;
+        }
+        
+        if (empty($email) || !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+            error_log("[Dashboard /pay] Bad request: invalid or empty email '$email'.");
+            jsonResponse(["status" => "error", "message" => "A valid email address is required for delivery."], 400);
+            return;
+        }
+
+        $template = $this->template->find($id);
+
+        if (!$template) {
+            error_log("[Dashboard /pay] Template '$id' not found in database.");
+            jsonResponse(["status" => "error", "message" => "Template not found."], 404);
+            return;
+        }
+
+        $displayName = $template['display_name'] ?? $id;
+
+        // Dynamically locate or generate the template ZIP file
+        $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
+        if (!file_exists($zipPath)) {
+            error_log("[Dashboard /pay] ZIP file not found at path '$zipPath'. Attempting to generate from source directory...");
+            $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
+            if (is_dir($sourceDir)) {
+                $zipsDir = __DIR__ . '/../data/zips';
+                if (!is_dir($zipsDir)) {
+                    @mkdir($zipsDir, 0777, true);
+                }
+                
+                $zip = new ZipArchive();
+                if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+                    $files = new RecursiveIteratorIterator(
+                        new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                        RecursiveIteratorIterator::LEAVES_ONLY
+                    );
+                    foreach ($files as $name => $file) {
+                        if (!$file->isDir()) {
+                            $filePath = $file->getRealPath();
+                            // Ignore dashboard directory itself to prevent zipping dashboard into the template zip
+                            if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
+                                continue;
+                            }
+                            $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                            $zip->addFile($filePath, $relativePath);
+                        }
+                    }
+                    $zip->close();
+                    error_log("[Dashboard /pay] Successfully created ZIP archive at '$zipPath'.");
+                } else {
+                    error_log("[Dashboard /pay] Failed to open ZipArchive at '$zipPath' for creation.");
+                }
+            } else {
+                error_log("[Dashboard /pay] Source directory '$sourceDir' does not exist. Cannot package ZIP.");
+            }
+        }
+
+        if (!file_exists($zipPath)) {
+            error_log("[Dashboard /pay] ZIP packaging failed. File does not exist at '$zipPath'.");
+            jsonResponse(["status" => "error", "message" => "Could not package the template ZIP file."], 500);
+            return;
+        }
+
+        // Generate unique license key
+        $licenseKey = generateLicenseKey();
+        error_log("[Dashboard /pay] Generated license key: '$licenseKey'");
+
+        // Store transaction properly in project database (payments table)
+        try {
+            $paymentModel = new Payment($this->db);
+            $paymentModel->create($id, $name, $email, $phone, $paymentId, $licenseKey);
+            error_log("[Dashboard /pay] Successfully stored payment record in database.");
+        } catch (PDOException $e) {
+            error_log("[Dashboard /pay] SQLite payment insert failed: " . $e->getMessage());
+        }
+
+        // Construct the secure, expiring private download URL
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+        $host = $_SERVER['HTTP_HOST'];
+        $subDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
+        $downloadUrl = $protocol . $host . $subDir . '/download/' . $id . '?email=' . urlencode($email) . '&pay_id=' . urlencode($paymentId);
+
+        error_log("[Dashboard /pay] Generated secure download URL: '$downloadUrl'");
+
+        // Deliver the secure download link via PHPMailer SMTP
+        $logFile = __DIR__ . '/../data/mail_log.txt';
+        $logMsg = "[" . date('Y-m-d H:i:s') . "] Attempting template email to $email. Key: $licenseKey. URL: $downloadUrl\n";
+        file_put_contents($logFile, $logMsg, FILE_APPEND);
+
+        error_log("[Dashboard /pay] Initiating Mailer::sendTemplateLink to '$email'...");
+        $mailSent = Mailer::sendTemplateLink($email, $displayName, $downloadUrl, $licenseKey);
+
+        if ($mailSent) {
+            $successMsg = "[" . date('Y-m-d H:i:s') . "] SUCCESS: Email sent to $email\n";
+            $successMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
+            file_put_contents($logFile, $successMsg, FILE_APPEND);
+            error_log("[Dashboard /pay] SUCCESS: Email sent successfully to '$email'.");
+            jsonResponse(["status" => "success", "message" => "Payment successful! Template download link has been sent to your email."]);
+        } else {
+            $failMsg = "[" . date('Y-m-d H:i:s') . "] FAILURE: Email failed to send. Error: " . Mailer::$lastError . "\n";
+            $failMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
+            file_put_contents($logFile, $failMsg, FILE_APPEND);
+            error_log("[Dashboard /pay] FAILURE: Email failed to send to '$email'. Error: " . Mailer::$lastError);
+            jsonResponse(["status" => "error", "message" => "Payment succeeded, but template email delivery failed. Error details: " . Mailer::$lastError], 500);
+        }
+    }
+
+    public function verifyLicense() {
+        $raw = file_get_contents("php://input");
+        $body = json_decode($raw, true);
+        $licenseKey = trim($body['license_key'] ?? '');
+        $domain = trim($body['domain'] ?? '');
+        
+        if (empty($licenseKey) || empty($domain)) {
+            jsonResponse(["status" => "error", "message" => "License key and domain are required for verification."], 400);
+            return;
+        }
+        
+        $paymentModel = new Payment($this->db);
+        $payment = $paymentModel->findByLicenseKey($licenseKey);
+        
+        if (!$payment) {
+            jsonResponse(["status" => "error", "message" => "Invalid license key. Please check your purchase receipt."], 404);
+            return;
+        }
+        
+        $used = (int)$payment['license_used'];
+        $storedDomain = $payment['license_domain'];
+        
+        $cleanFn = function($d) {
+            $d = preg_replace('/^https?:\/\//i', '', strtolower(trim($d)));
+            $d = preg_replace('/^www\./i', '', $d);
+            return explode(':', $d)[0];
+        };
+        
+        $cleanNewDomain = $cleanFn($domain);
+        
+        if ($used === 1) {
+            $cleanStoredDomain = $cleanFn($storedDomain);
+            
+            if ($cleanNewDomain !== $cleanStoredDomain) {
+                jsonResponse([
+                    "status" => "error", 
+                    "message" => "This license key has already been activated on another domain: " . $storedDomain
+                ], 403);
+                return;
+            }
+            
+            jsonResponse([
+                "status" => "success", 
+                "message" => "License key verified (re-activation).", 
+                "activation_token" => md5($licenseKey . $cleanNewDomain)
+            ]);
+            return;
+        }
+        
+        $paymentModel->updateActivation($domain, $payment['id']);
+        
+        jsonResponse([
+            "status" => "success", 
+            "message" => "License key activated successfully.", 
+            "activation_token" => md5($licenseKey . $cleanNewDomain)
+        ]);
+    }
+
+    public function download($id) {
+        global $rootDir;
+        $template = $this->template->find($id);
+        
+        if (!$template) {
+            jsonResponse(["status" => "error", "message" => "Template not found."], 404);
+            return;
+        }
+        
+        $isAdmin = isset($_SESSION['user_id']) || 
+                   (isset($_SERVER['HTTP_HOST']) && 
+                    (strpos($_SERVER['HTTP_HOST'], 'localhost') === 0 || 
+                     strpos($_SERVER['HTTP_HOST'], '127.0.0.1') === 0));
+        
+        $paymentModel = new Payment($this->db);
+
+        if (!$isAdmin) {
+            $email = $_GET['email'] ?? '';
+            $payId = $_GET['pay_id'] ?? '';
+
+            if (empty($email) || empty($payId)) {
+                jsonResponse(["status" => "error", "message" => "Authorization parameters missing."], 403);
+                return;
+            }
+
+            $isAuthorized = $paymentModel->checkAuthorization($id, $email, $payId);
+
+            if (!$isAuthorized) {
+                jsonResponse(["status" => "error", "message" => "Invalid or expired secure download link."], 403);
+                return;
+            }
+        }
+        
+        $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
+        if (!file_exists($zipPath)) {
+            // Dynamically create zip if missing
+            $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
+            if (is_dir($sourceDir)) {
+                $zipsDir = __DIR__ . '/../data/zips';
+                if (!is_dir($zipsDir)) {
+                    @mkdir($zipsDir, 0777, true);
+                }
+                
+                $zip = new ZipArchive();
+                if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+                    $files = new RecursiveIteratorIterator(
+                        new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                        RecursiveIteratorIterator::LEAVES_ONLY
+                    );
+                    foreach ($files as $name => $file) {
+                        if (!$file->isDir()) {
+                            $filePath = $file->getRealPath();
+                            if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
+                                continue;
+                            }
+                            $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                            $zip->addFile($filePath, $relativePath);
+                        }
+                    }
+                    $zip->close();
+                }
+            }
+        }
+        
+        if (!file_exists($zipPath)) {
+            jsonResponse(["status" => "error", "message" => "ZIP file not found."], 404);
+            return;
+        }
+        
+        header('Content-Description: File Transfer');
+        header('Content-Type: application/zip');
+        header('Content-Disposition: attachment; filename="' . $id . '.zip"');
+        header('Expires: 0');
+        header('Cache-Control: must-revalidate');
+        header('Pragma: public');
+        header('Content-Length: ' . filesize($zipPath));
+        readfile($zipPath);
+        
+        if (!$isAdmin) {
+            $paymentModel->deleteAuthorization($id, $email, $payId);
+        }
+        exit;
+    }
+}
