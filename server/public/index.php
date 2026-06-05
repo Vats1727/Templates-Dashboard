@@ -42,18 +42,18 @@ function loadEnv($path) {
 loadEnv(__DIR__ . '/../.env');
 
 // ==========================================
-// ⚙️ MASTER CONFIGURATION SETTINGS
-// ==================================================================
-// ==================================================================
-// 🚀 LIVE PRODUCTION CONFIG (FOR IDEALCLINICRAJKOT.COM)
-// ==================================================================
+// ⚙️ MASTER CONFIGURATION SETTINGS (Loaded dynamically from server/.env)
+// ==========================================
 global $CONFIG_SUBFOLDER_PATH, $rootDir;
-// $CONFIG_SUBFOLDER_PATH = ""; 
-// $rootDir = realpath(__DIR__ . '/../../'); // ✅ UP 2 levels (Maps directly to public_html where siblings live)
+$CONFIG_SUBFOLDER_PATH = getenv('CONFIG_SUBFOLDER_PATH') !== false ? getenv('CONFIG_SUBFOLDER_PATH') : "";
 
-// 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
-$CONFIG_SUBFOLDER_PATH = "/Club_Folder_hijama_trivenibrass_v2";
-$rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels
+$depth = getenv('ROOT_DIR_DEPTH') ?: 'UP_2';
+if ($depth === 'UP_3') {
+    $rootDir = realpath(__DIR__ . '/../../../'); // UP 3 levels
+} else {
+    $rootDir = realpath(__DIR__ . '/../../');  // UP 2 levels
+}
+
 
 // Load Secure DB Infrastructure
 require_once __DIR__ . '/../config/database.php';

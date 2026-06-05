@@ -14,21 +14,8 @@ import CategoriesView from './CategoriesView';
 import TemplateDetailView from './TemplateDetailView';
 import Footer from './Footer';
 
-const getApiBase = () => {
-  // 🚀 LIVE PRODUCTION DEPLOYMENT (Root Mode)
-  // return '/server/public';
-
-  // 🏠 LOCALHOST DEVELOPMENT (UNCOMMENT TO RESTORE)
-  const subPath = import.meta.env.VITE_SUBFOLDER_PATH || "/Club_Folder_hijama_trivenibrass_v2";
-  if (window.location.port === '5173') {
-    return 'http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public';
-  }
-  return `${subPath}/dashboard/server/public`;
-};
-
-const API_URL = getApiBase();
-// const SUB_PATH = ""; // 🚀 LIVE PRODUCTION DEPLOYMENT
-const SUB_PATH = "/Club_Folder_hijama_trivenibrass_v2"; // 🏠 LOCALHOST DEVELOPMENT
+const API_URL = import.meta.env.VITE_API_URL || "/server/public";
+const SUB_PATH = import.meta.env.VITE_SUB_PATH || "";
 
 const getIconUrl = (iconPath) => {
   if (!iconPath) return null;
@@ -40,21 +27,16 @@ const getIconUrl = (iconPath) => {
     return `${API_URL}${suffix}`;
   }
 
-  if (window.location.port === '5173') {
-    const host = 'http://localhost:8080';
-    return `${host}${iconPath}`;
-  }
-
-  return iconPath;
+  const templateBase = import.meta.env.VITE_TEMPLATE_BASE_URL || window.location.origin;
+  return `${templateBase}${iconPath}`;
 };
 
 const getDeployedUrl = (path) => {
   if (!path) return '#';
-  if (window.location.port === '5173') {
-    return `http://localhost:8080${SUB_PATH}${path}`;
-  }
-  return `${SUB_PATH}${path}`;
+  const templateBase = import.meta.env.VITE_TEMPLATE_BASE_URL || window.location.origin;
+  return `${templateBase}${SUB_PATH}${path}`;
 };
+
 
 export default function App() {
   const [isAuth, setIsAuth] = useState(localStorage.getItem('dash_auth') === 'true');
@@ -369,11 +351,11 @@ export default function App() {
 
                 <div className="dash-grid" style={{ alignItems: 'start' }}>
                   {getFilteredProjects().length === 0 && !loading && (
-                      <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)' }}>
-                        <h3>No templates in this category</h3>
-                        <p style={{ fontSize: '0.9rem' }}>Deploy a new template under this category to get started.</p>
-                      </div>
-                    )}
+                    <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)' }}>
+                      <h3>No templates in this category</h3>
+                      <p style={{ fontSize: '0.9rem' }}>Deploy a new template under this category to get started.</p>
+                    </div>
+                  )}
                   {getFilteredProjects().map(p => (
                     <ProjectCard
                       key={p.id}

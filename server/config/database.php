@@ -51,9 +51,9 @@ class Database {
         // 2. Seed Default Admin User if not exists
         $check = self::$pdo->query("SELECT COUNT(*) FROM users")->fetchColumn();
         if ($check == 0) {
-            $passHash = password_hash("admin123#", PASSWORD_DEFAULT);
+            $passHash = password_hash("vatsal123", PASSWORD_DEFAULT);
             $stmt = self::$pdo->prepare("INSERT INTO users (name, email, password) VALUES (?, ?, ?)");
-            $stmt->execute(['Admin', 'admin@gmail.com', $passHash]);
+            $stmt->execute(['Vatsal Parmar', 'vatsalparmar1742002@gmail.com', $passHash]);
         }
 
         // 3. Ensure Categories Table Exists
@@ -63,16 +63,13 @@ class Database {
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
-        // Seed default categories if table is empty
+        // Seed default fallback category if table is empty
         $cCheck = self::$pdo->query("SELECT COUNT(*) FROM categories")->fetchColumn();
         if ($cCheck == 0) {
-            $defaultCategories = ['Spa & Wellness', 'E-commerce', 'Corporate & Biz', 'Portfolio & Creative', 'Salon/Beauty', 'Gym/Fitness', 'Healthcare/Hospital', 'General'];
             $stmt = self::$pdo->prepare("INSERT INTO categories (name) VALUES (?)");
-            foreach ($defaultCategories as $cat) {
-                try {
-                    $stmt->execute([$cat]);
-                } catch (Exception $e) {}
-            }
+            try {
+                $stmt->execute(['General']);
+            } catch (Exception $e) {}
         }
 
         // 4. Ensure Templates Table Exists

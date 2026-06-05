@@ -263,6 +263,41 @@ class ProjectController {
                 }
             }
             @rrmdir($tempBase);
+
+            // Post-process the extracted template to fix hardcoded base paths dynamically
+            $indexHtmlPath = $finalTarget . DIRECTORY_SEPARATOR . 'index.html';
+            if (file_exists($indexHtmlPath)) {
+                $htmlContent = file_get_contents($indexHtmlPath);
+                
+                // Match the base path in index.html, e.g. src="/anything/assets/index-..."
+                if (preg_match('/(src|href)="([^"]*)\/assets\//i', $htmlContent, $matches)) {
+                    $detectedBase = $matches[2]; // e.g. "/Localhost/Spa/spa_v1" or "/Club_Folder_hijama_trivenibrass_v2/spa_v1"
+                    
+                    if (!empty($detectedBase) && $detectedBase !== "/" && $detectedBase !== ".") {
+                        $targetBase = "/" . $actualName; // e.g. "/spa_v1"
+                        
+                        // Replace in index.html
+                        $htmlContent = str_replace($detectedBase . '/', $targetBase . '/', $htmlContent);
+                        file_put_contents($indexHtmlPath, $htmlContent);
+                        
+                        // Also replace in JS and CSS files inside finalTarget
+                        $dirIterator = new RecursiveIteratorIterator(new RecursiveDirectoryIterator($finalTarget));
+                        foreach ($dirIterator as $file) {
+                            if ($file->isFile()) {
+                                $filePath = $file->getPathname();
+                                $ext = strtolower(pathinfo($filePath, PATHINFO_EXTENSION));
+                                if ($ext === 'js' || $ext === 'css') {
+                                    $fileContent = file_get_contents($filePath);
+                                    if (strpos($fileContent, $detectedBase . '/') !== false) {
+                                        $fileContent = str_replace($detectedBase . '/', $targetBase . '/', $fileContent);
+                                        file_put_contents($filePath, $fileContent);
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
       
             // 🔍 CRAWL FOR ICONS & PREVIEWS NOW
             $foundIcon = discoverIcon($finalTarget, $actualName);

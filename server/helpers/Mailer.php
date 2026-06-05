@@ -15,10 +15,9 @@ class Mailer {
     private static $username = 'test.allysoftsolutions@gmail.com';
     private static $password = 'dqkq hxxb scte btvm';
     private static $port = 465;
-    private static $fromName = 'Triveni Brass Admin';
+    private static $fromName = 'DashboardHub';
 
     private static function loadEnv() {
-        // Ensure env variables are loaded if Mailer is invoked standalone
         if (getenv('SMTP_USER') === false) {
             $envPath = dirname(__DIR__) . '/.env';
             if (file_exists($envPath)) {
@@ -46,169 +45,170 @@ class Mailer {
         self::$smtpDebugLog = '';
         self::$lastError = '';
 
-        // Load configs dynamically from environment, with fallbacks
-        $host = getenv('SMTP_HOST') ?: self::$host;
-        $port = getenv('SMTP_PORT') ? intval(getenv('SMTP_PORT')) : self::$port;
+        $host     = getenv('SMTP_HOST') ?: self::$host;
+        $port     = getenv('SMTP_PORT') ? intval(getenv('SMTP_PORT')) : self::$port;
         $username = getenv('SMTP_USER') ?: self::$username;
         $password = getenv('SMTP_PASS') ?: self::$password;
         $fromName = getenv('SMTP_FROM_NAME') ?: self::$fromName;
+        $secure   = getenv('SMTP_SECURE') ?: 'tls';
 
-        // Ensure host has correct prefix for SSL port 465
-        if ($port === 465 && strpos($host, 'ssl://') === false && strpos($host, 'tls://') === false) {
-            $host = 'ssl://' . $host;
-        }
-
-        $timeout = getenv('SMTP_TIMEOUT') ? intval(getenv('SMTP_TIMEOUT')) : 30;
-        
-        self::$smtpDebugLog .= "Connecting to {$host}:{$port} (timeout={$timeout})...\n";
-        $socket = @fsockopen($host, $port, $errno, $errstr, $timeout);
-
-        if (!$socket) {
-            self::$lastError = "SMTP Connection Error: $errstr ($errno)";
-            self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
-            error_log(self::$lastError);
-            return false;
-        }
-
-        $readResponse = function($socket) {
-            $res = fgets($socket, 1024);
-            self::$smtpDebugLog .= "SERVER: " . trim($res) . "\n";
-            return $res;
-        };
-
-        $sendCommand = function($socket, $cmd) {
-            self::$smtpDebugLog .= "CLIENT: " . trim($cmd) . "\n";
-            fputs($socket, $cmd . "\r\n");
-        };
+        $mail = new PHPMailer(true);
 
         try {
-            // Read initial greeting
-            $response = $readResponse($socket);
+            // Server settings
+            $mail->isSMTP();
+            $mail->Host       = $host;
+            $mail->SMTPAuth   = !empty($username) && !empty($password);
+            if ($mail->SMTPAuth) {
+                $mail->Username   = $username;
+                $mail->Password   = $password;
+            }
+            
+            // Set encryption
+            if (strtolower($secure) === 'ssl') {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS; // ssl
+            } else {
+                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS; // tls
+            }
+            $mail->Port       = $port;
+            $mail->Timeout    = getenv('SMTP_TIMEOUT') ? intval(getenv('SMTP_TIMEOUT')) : 15;
 
-            // Helo
-            $serverName = isset($_SERVER['SERVER_NAME']) && !empty($_SERVER['SERVER_NAME']) ? $_SERVER['SERVER_NAME'] : 'localhost';
-            $sendCommand($socket, "HELO " . $serverName);
-            $response = $readResponse($socket);
-
-            // Auth Login (only if username and password are provided)
-            if (!empty($username) && !empty($password)) {
-                $sendCommand($socket, "AUTH LOGIN");
-                $response = $readResponse($socket);
-
-                $sendCommand($socket, base64_encode($username));
-                $response = $readResponse($socket);
-
-                $sendCommand($socket, base64_encode($password));
-                $response = $readResponse($socket);
-
-                if (strpos($response, '235') === false) {
-                    self::$lastError = "SMTP Auth Failed: " . trim($response);
-                    self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
-                    error_log(self::$lastError);
-                    $sendCommand($socket, "QUIT");
-                    fclose($socket);
-                    return false;
-                }
+            // Disable peer verification if SMTP_VERIFY_PEER is false
+            if (getenv('SMTP_VERIFY_PEER') === 'false') {
+                $mail->SMTPOptions = array(
+                    'ssl' => array(
+                        'verify_peer' => false,
+                        'verify_peer_name' => false,
+                        'allow_self_signed' => true
+                    )
+                );
             }
 
-            // Mail From
-            $senderEmail = !empty($username) ? $username : 'test.allysoftsolutions@gmail.com';
-            $sendCommand($socket, "MAIL FROM: <" . $senderEmail . ">");
-            $response = $readResponse($socket);
+            // Recipients
+            $senderEmail = !empty($username) ? $username : 'noreply@dashboardhub.com';
+            $mail->setFrom($senderEmail, $fromName);
+            $mail->addAddress($toEmail);
 
-            // Rcpt To
-            $sendCommand($socket, "RCPT TO: <$toEmail>");
-            $response = $readResponse($socket);
+            // Content
+            $mail->isHTML(true);
+            $mail->Subject = $subject;
 
-            // Data
-            $sendCommand($socket, "DATA");
-            $response = $readResponse($socket);
+            // Embed logo if exists
+            $logoPath = dirname(__DIR__) . '/assets/Favicon_Logo.png';
+            if (file_exists($logoPath)) {
+                $mail->addEmbeddedImage($logoPath, 'logo_img');
+            }
 
-            // Construct headers
-            $headers = "MIME-Version: 1.0\r\n";
-            $headers .= "Content-type: text/html; charset=UTF-8\r\n";
-            $headers .= "From: " . $fromName . " <" . $senderEmail . ">\r\n";
-            $headers .= "To: <$toEmail>\r\n";
-            $headers .= "Subject: " . $subject . "\r\n";
+            $mail->Body    = $body;
 
-            // Send actual email body terminated with \r\n.\r\n
-            self::$smtpDebugLog .= "CLIENT: [Sending Headers & HTML Body Data]\n";
-            fputs($socket, $headers . "\r\n" . $body . "\r\n.\r\n");
-            $response = $readResponse($socket);
+            // Capture debug output
+            $mail->SMTPDebug = 2;
+            $mail->Debugoutput = function($str, $level) {
+                self::$smtpDebugLog .= $str . "\n";
+            };
 
-            // Quit
-            $sendCommand($socket, "QUIT");
-            $response = $readResponse($socket);
-            fclose($socket);
-
+            $mail->send();
             return true;
         } catch (Exception $e) {
-            self::$lastError = "Mailer Exception: " . $e->getMessage();
+            self::$lastError = "Mailer Exception: " . $mail->ErrorInfo;
             self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
             error_log(self::$lastError);
-            @fclose($socket);
             return false;
         }
     }
 
+
     public static function sendOTP($toEmail, $otp) {
-        $subject = "Your Password Reset Code - Triveni Brass";
+        $subject = "Your Password Reset Code - DashboardHub";
         $body = "
-            <div style='font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 520px; margin: auto; padding: 40px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                <div style='text-align: center; margin-bottom: 24px;'>
-                    <h2 style='color: #0ea5e9; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;'>Triveni Brass</h2>
-                    <span style='color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;'>Security Verification Protocol</span>
+        <div style='font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 520px; margin: auto; padding: 40px; border: 1px solid #dbeafe; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 16px rgba(24,95,165,0.08);'>
+
+            <!-- Header -->
+            <div style='text-align: center; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid #dbeafe;'>
+                <div style='display: inline-flex; align-items: center; gap: 10px; margin-bottom: 6px;'>
+                    <img src='cid:logo_img' alt='Logo' style='width: 36px; height: 36px; border-radius: 8px; vertical-align: middle;' />
+                    <span style='color: #185fa5; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; vertical-align: middle;'>DashboardHub</span>
                 </div>
-                <p style='font-size: 16px; color: #334155; margin-top: 24px;'>Hello Admin,</p>
-                <p style='color: #64748b; font-size: 15px; line-height: 1.6;'>A password reset request was initiated for your administrator dashboard account. Please enter the verification code below to verify your identity:</p>
-                <div style='background: #f8fafc; border: 1px dashed #cbd5e1; padding: 20px; text-align: center; font-size: 36px; font-weight: 800; letter-spacing: 8px; color: #0284c7; border-radius: 12px; margin: 30px 0; font-family: monospace;'>
-                    $otp
-                </div>
-                <div style='background: #fffbeb; border-radius: 8px; padding: 12px 16px; border-left: 4px solid #f59e0b; margin-bottom: 25px;'>
-                    <p style='margin: 0; font-size: 13px; color: #92400e;'><strong>Notice:</strong> This authorization code will expire in precisely 15 minutes. Disregard this email if you did not make this request.</p>
-                </div>
-                <hr style='border: 0; border-top: 1px solid #f1f5f9; margin: 30px 0;'>
-                <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>Protected Dashboard Engine &bull; System Identity Protocol</p>
+                <br>
+                <span style='color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;'>Security Verification</span>
             </div>
+
+            <!-- Body -->
+            <p style='font-size: 16px; color: #1e293b; font-weight: 500; margin: 8px 0;'>Hello Admin,</p>
+            <p style='color: #475569; font-size: 15px; line-height: 1.6; margin: 12px 0;'>
+                A password reset request was initiated for your DashboardHub account. Enter the verification code below to confirm your identity:
+            </p>
+
+            <!-- OTP Box -->
+            <div style='background: #e6f1fb; border: 1.5px dashed #378add; padding: 22px; text-align: center; font-size: 36px; font-weight: 800; letter-spacing: 10px; color: #185fa5; border-radius: 12px; margin: 28px 0; font-family: monospace;'>
+                $otp
+            </div>
+
+            <!-- Warning -->
+            <div style='background: #fffbeb; border-radius: 8px; padding: 12px 16px; border-left: 4px solid #f59e0b; margin-bottom: 24px;'>
+                <p style='margin: 0; font-size: 13px; color: #92400e;'>
+                    <strong style='color: #78350f;'>Notice:</strong> This code will expire in 15 minutes. Ignore this email if you did not request a password reset.
+                </p>
+            </div>
+
+            <hr style='border: 0; border-top: 1px solid #e8f0fe; margin: 24px 0;'>
+            <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>DashboardHub &bull; Secure Account Services</p>
+        </div>
         ";
         return self::sendRawSMTP($toEmail, $subject, $body);
     }
 
     public static function sendTemplateLink($toEmail, $templateName, $downloadUrl, $licenseKey) {
-        $subject = "Your Purchased Template: " . $templateName;
+        $subject = "Your Purchased Template: " . $templateName . " - DashboardHub";
         $body = "
-            <div style='font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 520px; margin: auto; padding: 40px; border: 1px solid #e2e8f0; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 12px rgba(0,0,0,0.05);'>
-                <div style='text-align: center; margin-bottom: 24px;'>
-                    <h2 style='color: #10b981; margin: 0; font-size: 24px; font-weight: 800; letter-spacing: -0.5px;'>Triveni Brass</h2>
-                    <span style='color: #64748b; font-size: 12px; text-transform: uppercase; letter-spacing: 1px;'>Purchase Confirmation</span>
-                </div>
-                <h3 style='color: #0f172a; font-size: 18px; margin-top: 24px;'>Payment Verified Successfully!</h3>
-                <p style='color: #475569; font-size: 15px; line-height: 1.6;'>Thank you for your purchase. We have successfully processed your payment for the template: <strong>$templateName</strong>.</p>
-                
-                <div style='background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; padding: 20px; margin: 25px 0; text-align: center;'>
-                    <p style='margin: 0 0 10px 0; font-size: 14px; color: #64748b; font-weight: 600;'>Your Deployment License Key (Single-Use):</p>
-                    <span style='color: #059669; font-size: 22px; font-weight: 800; font-family: monospace; letter-spacing: 1px;'>$licenseKey</span>
-                </div>
+        <div style='font-family: -apple-system, BlinkMacSystemFont, \"Segoe UI\", Roboto, sans-serif; max-width: 520px; margin: auto; padding: 40px; border: 1px solid #dbeafe; border-radius: 16px; background: #ffffff; box-shadow: 0 4px 16px rgba(24,95,165,0.08);'>
 
-                <p style='color: #475569; font-size: 15px; line-height: 1.6;'>Your template ZIP file is available for secure one-time download via the private link below:</p>
-                
-                <div style='text-align: center; margin: 30px 0;'>
-                    <a href='$downloadUrl' style='display: inline-block; background: #10b981; color: #ffffff; text-decoration: none; padding: 14px 30px; border-radius: 50px; font-weight: 600; font-size: 15px; box-shadow: 0 10px 20px rgba(16, 185, 129, 0.25);'>
-                        📥 Download Template ZIP
-                    </a>
+            <!-- Header -->
+            <div style='text-align: center; margin-bottom: 24px; padding-bottom: 20px; border-bottom: 1px solid #dbeafe;'>
+                <div style='display: inline-flex; align-items: center; gap: 10px; margin-bottom: 6px;'>
+                    <img src='cid:logo_img' alt='Logo' style='width: 36px; height: 36px; border-radius: 8px; vertical-align: middle;' />
+                    <span style='color: #185fa5; font-size: 22px; font-weight: 800; letter-spacing: -0.5px; vertical-align: middle;'>DashboardHub</span>
                 </div>
-                
-                <div style='background: #fffbeb; border-radius: 8px; padding: 12px 16px; border-left: 4px solid #f59e0b; margin-bottom: 25px;'>
-                    <p style='margin: 0; font-size: 13px; color: #92400e;'><strong>Notice:</strong> This is a secure, single-use link. For security, it will expire immediately after your download begins. The license key can only be activated once on one domain during deployment.</p>
-                </div>
-
-                <hr style='border: 0; border-top: 1px solid #f1f5f9; margin: 30px 0;'>
-                <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>Triveni Brass Admin &bull; Secure Payment Delivery</p>
+                <br>
+                <span style='color: #64748b; font-size: 11px; text-transform: uppercase; letter-spacing: 1.5px;'>Purchase Confirmation</span>
             </div>
+
+            <!-- Body -->
+            <h3 style='color: #0c447c; font-size: 18px; margin: 16px 0 8px;'>Payment Verified Successfully!</h3>
+            <p style='color: #475569; font-size: 15px; line-height: 1.6; margin: 12px 0;'>
+                Thank you for your purchase. Your payment for <strong>$templateName</strong> has been processed successfully.
+            </p>
+
+            <!-- License Key -->
+            <div style='background: #e6f1fb; border: 1px solid #b5d4f4; border-radius: 12px; padding: 20px; text-align: center; margin: 24px 0;'>
+                <p style='margin: 0 0 8px 0; font-size: 13px; color: #185fa5; font-weight: 600;'>Your Deployment License Key (Single-Use)</p>
+                <span style='color: #0c447c; font-size: 20px; font-weight: 800; font-family: monospace; letter-spacing: 2px;'>$licenseKey</span>
+            </div>
+
+            <p style='color: #475569; font-size: 15px; line-height: 1.6; margin: 12px 0;'>
+                Your template ZIP is ready for secure one-time download:
+            </p>
+
+            <!-- Download Button -->
+            <div style='text-align: center; margin: 28px 0;'>
+                <a href='$downloadUrl' style='display: inline-block; background: #185fa5; color: #ffffff; text-decoration: none; padding: 14px 30px; border-radius: 50px; font-weight: 600; font-size: 15px;'>
+                    &#x2B07; Download Template ZIP
+                </a>
+            </div>
+
+            <!-- Info Notice -->
+            <div style='background: #e6f1fb; border-radius: 8px; padding: 12px 16px; border-left: 4px solid #378add; margin-bottom: 24px;'>
+                <p style='margin: 0; font-size: 13px; color: #0c447c;'>
+                    <strong>Important:</strong> This is a single-use download link — it expires immediately after use. The license key can only be activated on one domain.
+                </p>
+            </div>
+
+            <hr style='border: 0; border-top: 1px solid #e8f0fe; margin: 24px 0;'>
+            <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>DashboardHub &bull; Secure Template Delivery</p>
+        </div>
         ";
         return self::sendRawSMTP($toEmail, $subject, $body);
     }
 }
 
-// Alias class for structure requested by user
 class MailHelper extends Mailer {}

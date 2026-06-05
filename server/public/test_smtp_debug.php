@@ -7,10 +7,11 @@ use PHPMailer\PHPMailer\PHPMailer;
 use PHPMailer\PHPMailer\SMTP;
 use PHPMailer\PHPMailer\Exception;
 
-require_once __DIR__ . '/../core/Mailer.php';
-require_once __DIR__ . '/../core/PHPMailer/Exception.php';
-require_once __DIR__ . '/../core/PHPMailer/PHPMailer.php';
-require_once __DIR__ . '/../core/PHPMailer/SMTP.php';
+require_once __DIR__ . '/../helpers/Mailer.php';
+require_once __DIR__ . '/../helpers/PHPMailer/Exception.php';
+require_once __DIR__ . '/../helpers/PHPMailer/PHPMailer.php';
+require_once __DIR__ . '/../helpers/PHPMailer/SMTP.php';
+
 
 ?>
 <!DOCTYPE html>
