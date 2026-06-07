@@ -3,22 +3,14 @@
 error_reporting(E_ALL);
 ini_set('display_errors', 1);
 
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\SMTP;
-use PHPMailer\PHPMailer\Exception;
-
 require_once __DIR__ . '/../helpers/Mailer.php';
-require_once __DIR__ . '/../helpers/PHPMailer/Exception.php';
-require_once __DIR__ . '/../helpers/PHPMailer/PHPMailer.php';
-require_once __DIR__ . '/../helpers/PHPMailer/SMTP.php';
-
 
 ?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
     <meta charset="UTF-8">
-    <title>SMTP Mailer Diagnostics</title>
+    <title>Email API Diagnostics</title>
     <style>
         body {
             font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
@@ -82,7 +74,7 @@ require_once __DIR__ . '/../helpers/PHPMailer/SMTP.php';
 </head>
 <body>
 <div class="container">
-    <h1>📧 SMTP Mailer Live Diagnostics</h1>
+    <h1>📧 Email API Live Diagnostics</h1>
     <?php
     // Load env variables if they exist
     $envPath = dirname(__DIR__) . '/.env';
@@ -104,37 +96,18 @@ require_once __DIR__ . '/../helpers/PHPMailer/SMTP.php';
         }
     }
 
-    $host = getenv('SMTP_HOST') ?: 'smtp.gmail.com';
-    $port = getenv('SMTP_PORT') ? intval(getenv('SMTP_PORT')) : 587;
-    $smtpUser = getenv('SMTP_USER');
-    $user = ($smtpUser !== false) ? trim($smtpUser) : 'test.allysoftsolutions@gmail.com';
-    $pass = getenv('SMTP_PASS') !== false ? trim(getenv('SMTP_PASS')) : 'bveb wzci hqev erwt';
-    $fromEmail = !empty($user) ? $user : 'test.allysoftsolutions@gmail.com';
-    
-    $secure = getenv('SMTP_SECURE');
-    if ($secure !== false) {
-        $secure = strtolower(trim($secure));
-        if ($secure === 'ssl' || $secure === 'smtps') {
-            $smtpSecure = PHPMailer::ENCRYPTION_SMTPS;
-        } elseif ($secure === 'tls' || $secure === 'starttls') {
-            $smtpSecure = PHPMailer::ENCRYPTION_STARTTLS;
-        } else {
-            $smtpSecure = '';
-        }
-    } else {
-        $smtpSecure = ($port === 465) ? PHPMailer::ENCRYPTION_SMTPS : PHPMailer::ENCRYPTION_STARTTLS;
-    }
+    $apiUrl = getenv('EMAIL_SERVICE_URL') ?: 'https://silverapi.allysoftsolutions.com/email/email-service';
+    $apiEmail = getenv('EMAIL_SERVICE_EMAIL') ?: 'test.allysoftsolutions@gmail.com';
     ?>
 
     <div class="info">
-        <strong>Host:</strong> <?= htmlspecialchars($host) ?> <br>
-        <strong>Port:</strong> <?= htmlspecialchars($port) ?> (<?= htmlspecialchars($secure ?: 'automatic') ?>)<br>
-        <strong>Sender Account:</strong> <?= htmlspecialchars($user) ?><br>
-        <strong>Target Receiver:</strong> <?= htmlspecialchars($user) ?> (Self-Test)
+        <strong>API Endpoint:</strong> <?= htmlspecialchars($apiUrl) ?><br>
+        <strong>Sender Account (API Header):</strong> <?= htmlspecialchars($apiEmail) ?><br>
+        <strong>Target Receiver (Self-Test):</strong> <?= htmlspecialchars($apiEmail) ?>
     </div>
 
     <?php
-    $success = Mailer::sendOTP($fromEmail, '123456');
+    $success = Mailer::sendOTP($apiEmail, '123456');
     $debugLog = Mailer::$smtpDebugLog;
 
     if ($success) {
@@ -145,8 +118,8 @@ require_once __DIR__ . '/../helpers/PHPMailer/SMTP.php';
     }
     ?>
 
-    <h3>SMTP Protocol Log:</h3>
-    <div class="log-container"><?= empty($debugLog) ? 'No logs generated.' : $debugLog ?></div>
+    <h3>API HTTP Response / Log:</h3>
+    <div class="log-container"><?= empty($debugLog) ? 'No logs generated.' : htmlspecialchars($debugLog) ?></div>
 </div>
 </body>
 </html>

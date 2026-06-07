@@ -1,24 +1,16 @@
 <?php
-use PHPMailer\PHPMailer\PHPMailer;
-use PHPMailer\PHPMailer\Exception;
-
-require_once __DIR__ . '/PHPMailer/Exception.php';
-require_once __DIR__ . '/PHPMailer/PHPMailer.php';
-require_once __DIR__ . '/PHPMailer/SMTP.php';
 
 class Mailer {
     public static $lastError = '';
     public static $smtpDebugLog = '';
 
-    // ⚙️ SMTP CONFIGURATION DEFAULTS (Fallback if not overridden in server/.env)
-    private static $host = 'ssl://smtp.gmail.com';
-    private static $username = 'test.allysoftsolutions@gmail.com';
-    private static $password = 'dqkq hxxb scte btvm';
-    private static $port = 465;
-    private static $fromName = 'DashboardHub';
+    private static $defaultEmail = 'test.allysoftsolutions@gmail.com';
+    private static $defaultPasskey = 'sowm fxar lzhf endf';
+    private static $defaultUrl = 'https://silverapi.allysoftsolutions.com/email/email-service';
+    private static $defaultFromName = 'DashboardHub';
 
     private static function loadEnv() {
-        if (getenv('SMTP_USER') === false) {
+        if (getenv('EMAIL_SERVICE_EMAIL') === false) {
             $envPath = dirname(__DIR__) . '/.env';
             if (file_exists($envPath)) {
                 $lines = file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -40,83 +32,95 @@ class Mailer {
         }
     }
 
-    private static function sendRawSMTP($toEmail, $subject, $body) {
+    private static function sendEmail($toEmail, $subject, $body) {
         self::loadEnv();
         self::$smtpDebugLog = '';
         self::$lastError = '';
 
-        $host     = getenv('SMTP_HOST') ?: self::$host;
-        $port     = getenv('SMTP_PORT') ? intval(getenv('SMTP_PORT')) : self::$port;
-        $username = getenv('SMTP_USER') ?: self::$username;
-        $password = getenv('SMTP_PASS') ?: self::$password;
-        $fromName = getenv('SMTP_FROM_NAME') ?: self::$fromName;
-        $secure   = getenv('SMTP_SECURE') ?: 'tls';
+        $apiUrl = getenv('EMAIL_SERVICE_URL') ?: self::$defaultUrl;
+        $email = getenv('EMAIL_SERVICE_EMAIL') ?: self::$defaultEmail;
+        $passkey = getenv('EMAIL_SERVICE_PASSKEY') ?: self::$defaultPasskey;
+        $senderName = self::$defaultFromName;
 
-        $mail = new PHPMailer(true);
-
-        try {
-            // Server settings
-            $mail->isSMTP();
-            $mail->Host       = $host;
-            $mail->SMTPAuth   = !empty($username) && !empty($password);
-            if ($mail->SMTPAuth) {
-                $mail->Username   = $username;
-                $mail->Password   = $password;
+        // Build public logo URL to avoid large base64 payload which triggers "request entity too large" (500) on the API side
+        $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+        $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
+        if (php_sapi_name() === 'cli') {
+            $logoUrl = $protocol . $host . '/Templates-Dashboard/server/assets/Favicon_Logo.png';
+        } else {
+            $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';
+            $serverDir = preg_replace('/public\/.*$/', '', $scriptName);
+            if (substr($serverDir, -1) !== '/') {
+                $serverDir .= '/';
             }
-            
-            // Set encryption
-            if (strtolower($secure) === 'ssl') {
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_SMTPS; // ssl
-            } else {
-                $mail->SMTPSecure = PHPMailer::ENCRYPTION_STARTTLS; // tls
+            $logoUrl = $protocol . $host . $serverDir . 'assets/Favicon_Logo.png';
+        }
+        $body = str_replace('cid:logo_img', $logoUrl, $body);
+
+        $postData = [
+            'To' => $toEmail,
+            'subject' => $subject,
+            'body' => $body,
+            'senderName' => $senderName
+        ];
+
+        $headers = [
+            "email: " . $email,
+            "passkey: " . $passkey,
+            "Content-Type: application/json"
+        ];
+
+        self::$smtpDebugLog .= "[API Send] Initiating request to: " . $apiUrl . "\n";
+        self::$smtpDebugLog .= "[API Send] Headers: email=" . $email . ", passkey=********, Content-Type=application/json\n";
+        self::$smtpDebugLog .= "[API Send] Target: " . $toEmail . "\n";
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $apiUrl);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, json_encode($postData));
+        curl_setopt($ch, CURLOPT_HTTPHEADER, $headers);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        
+        $timeout = getenv('EMAIL_SERVICE_TIMEOUT') ? intval(getenv('EMAIL_SERVICE_TIMEOUT')) : 15;
+        curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
+
+        if (getenv('EMAIL_SERVICE_VERIFY_PEER') === 'false') {
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        }
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $error = curl_error($ch);
+        curl_close($ch);
+
+        if ($error) {
+            self::$lastError = "API Connection Error: " . $error;
+            self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
+            error_log(self::$lastError);
+            return false;
+        }
+
+        self::$smtpDebugLog .= "HTTP Code: " . $httpCode . "\n";
+        self::$smtpDebugLog .= "Response: " . $response . "\n";
+
+        if ($httpCode >= 200 && $httpCode < 300) {
+            $decoded = json_decode($response, true);
+            if (json_last_error() === JSON_ERROR_NONE) {
+                if (isset($decoded['status']) && strtolower($decoded['status']) === 'error') {
+                    self::$lastError = $decoded['message'] ?? 'API responded with error';
+                    self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
+                    return false;
+                }
             }
-            $mail->Port       = $port;
-            $mail->Timeout    = getenv('SMTP_TIMEOUT') ? intval(getenv('SMTP_TIMEOUT')) : 15;
-
-            // Disable peer verification if SMTP_VERIFY_PEER is false
-            if (getenv('SMTP_VERIFY_PEER') === 'false') {
-                $mail->SMTPOptions = array(
-                    'ssl' => array(
-                        'verify_peer' => false,
-                        'verify_peer_name' => false,
-                        'allow_self_signed' => true
-                    )
-                );
-            }
-
-            // Recipients
-            $senderEmail = !empty($username) ? $username : 'noreply@dashboardhub.com';
-            $mail->setFrom($senderEmail, $fromName);
-            $mail->addAddress($toEmail);
-
-            // Content
-            $mail->isHTML(true);
-            $mail->Subject = $subject;
-
-            // Embed logo if exists
-            $logoPath = dirname(__DIR__) . '/assets/Favicon_Logo.png';
-            if (file_exists($logoPath)) {
-                $mail->addEmbeddedImage($logoPath, 'logo_img');
-            }
-
-            $mail->Body    = $body;
-
-            // Capture debug output
-            $mail->SMTPDebug = 2;
-            $mail->Debugoutput = function($str, $level) {
-                self::$smtpDebugLog .= $str . "\n";
-            };
-
-            $mail->send();
             return true;
-        } catch (Exception $e) {
-            self::$lastError = "Mailer Exception: " . $mail->ErrorInfo;
+        } else {
+            self::$lastError = "API Error (HTTP " . $httpCode . "): " . $response;
             self::$smtpDebugLog .= "ERROR: " . self::$lastError . "\n";
             error_log(self::$lastError);
             return false;
         }
     }
-
 
     public static function sendOTP($toEmail, $otp) {
         $subject = "Your Password Reset Code - DashboardHub";
@@ -155,7 +159,7 @@ class Mailer {
             <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>DashboardHub &bull; Secure Account Services</p>
         </div>
         ";
-        return self::sendRawSMTP($toEmail, $subject, $body);
+        return self::sendEmail($toEmail, $subject, $body);
     }
 
     public static function sendTemplateLink($toEmail, $templateName, $downloadUrl, $licenseKey) {
@@ -207,7 +211,7 @@ class Mailer {
             <p style='font-size: 11px; color: #94a3b8; text-align: center; letter-spacing: 0.5px; text-transform: uppercase;'>DashboardHub &bull; Secure Template Delivery</p>
         </div>
         ";
-        return self::sendRawSMTP($toEmail, $subject, $body);
+        return self::sendEmail($toEmail, $subject, $body);
     }
 }
 
