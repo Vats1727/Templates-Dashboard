@@ -1,43 +1,20 @@
 import React, { useState, useEffect } from 'react';
-import './index.css';
-import GuideView from './GuideView';
-import ProjectCard from './ProjectCard';
-import UploadModal from './UploadModal';
-import CheckoutModal from './CheckoutModal';
-import UserModal from './UserModal';
-import DeleteConfirmModal from './DeleteConfirmModal';
-import Sidebar from './Sidebar';
-import Topbar from './Topbar';
-import CategoryBar from './CategoryBar';
-import UsersTable from './UsersTable';
-import CategoriesView from './CategoriesView';
-import TemplateDetailView from './TemplateDetailView';
-import Footer from './Footer';
+import '../assets/styles/App.css';
 
-const API_URL = import.meta.env.VITE_API_URL || "/server/public";
-const SUB_PATH = import.meta.env.VITE_SUB_PATH || "";
+// Layouts & Views
+import DashboardLayout from '../layouts/DashboardLayout';
+import Dashboard from '../modules/dashboard/views/Dashboard';
+import TemplateDetailView from '../modules/templates/views/TemplateDetailView';
 
-const getIconUrl = (iconPath) => {
-  if (!iconPath) return null;
-  if (iconPath.startsWith('http')) return iconPath;
+// Modals
+import UploadModal from '../modules/templates/modals/UploadModal';
+import DeleteConfirmModal from '../shared/modals/DeleteConfirmModal/DeleteConfirmModal';
+import UserModal from '../shared/modals/UserModal/UserModal';
+import CheckoutModal from '../modules/templates/modals/CheckoutModal';
 
-  // Resolve dynamic server screenshots correctly relative to the current API_URL
-  if (iconPath.startsWith('/server/public/')) {
-    const suffix = iconPath.substring('/server/public'.length);
-    return `${API_URL}${suffix}`;
-  }
-
-  const templateBase = import.meta.env.VITE_TEMPLATE_BASE_URL || window.location.origin;
-  const fullPath = (SUB_PATH && !iconPath.startsWith(SUB_PATH)) ? `${SUB_PATH}${iconPath}` : iconPath;
-  return `${templateBase}${fullPath}`;
-};
-
-const getDeployedUrl = (path) => {
-  if (!path) return '#';
-  const templateBase = import.meta.env.VITE_TEMPLATE_BASE_URL || window.location.origin;
-  return `${templateBase}${SUB_PATH}${path}`;
-};
-
+// Utilities & Helpers
+import { API_URL, SUB_PATH } from '../shared/utils/constants';
+import { getIconUrl, getDeployedUrl } from '../shared/utils/helpers';
 
 export default function App() {
   const [isAuth, setIsAuth] = useState(localStorage.getItem('dash_auth') === 'true');
@@ -275,8 +252,6 @@ export default function App() {
     });
   };
 
-
-
   if (selectedProjectDetail) {
     return (
       <>
@@ -317,87 +292,45 @@ export default function App() {
   }
 
   return (
-    <div className="dashboard-layout" style={{ minHeight: '100vh', display: 'flex', flexDirection: 'column' }}>
-      <div className="dashboard-body" style={{ display: 'flex', flex: 1, width: '100%' }}>
-        <Sidebar
-          isSidebarCollapsed={isSidebarCollapsed}
-          setIsSidebarCollapsed={setIsSidebarCollapsed}
-          activeView={activeView}
-          setActiveView={setActiveView}
-          isAuth={isAuth}
-          isLight={isLight}
-          handleLogout={handleLogout}
-          setShowLogin={setShowLogin}
-        />
-
-        <main className="dashboard-main" style={{ flex: 1 }}>
-          <Topbar
-            isLight={isLight}
-            toggleTheme={toggleTheme}
-            activeView={activeView}
-            setActiveView={setActiveView}
-            isAuth={isAuth}
-            setIsModalOpen={setIsModalOpen}
-            openUserModal={openUserModal}
-          />
-
-          <div className="container">
-            {activeView === 'projects' ? (
-              <div>
-                <CategoryBar
-                  selectedCategory={selectedCategory}
-                  setSelectedCategory={setSelectedCategory}
-                  availableCategories={dbCategories.map(c => c.name)}
-                />
-
-                <div className="dash-grid" style={{ alignItems: 'start' }}>
-                  {getFilteredProjects().length === 0 && !loading && (
-                    <div style={{ gridColumn: '1/-1', textAlign: 'center', padding: '80px 20px', color: 'var(--text-muted)' }}>
-                      <h3>No templates in this category</h3>
-                      <p style={{ fontSize: '0.9rem' }}>Deploy a new template under this category to get started.</p>
-                    </div>
-                  )}
-                  {getFilteredProjects().map(p => (
-                    <ProjectCard
-                      key={p.id}
-                      project={p}
-                      isAuth={isAuth}
-                      openSettingsCardIds={openSettingsCardIds}
-                      setOpenSettingsCardIds={setOpenSettingsCardIds}
-                      handleProjectUpdate={handleProjectUpdate}
-                      promptDelete={setConfirmTarget}
-                      setCheckoutTarget={setCheckoutTarget}
-                      getIconUrl={getIconUrl}
-                      getDeployedUrl={getDeployedUrl}
-                      API_URL={API_URL}
-                      dbCategories={dbCategories}
-                      onViewDetails={setSelectedProjectDetail}
-                      onDownload={handleDownloadTrigger}
-                    />
-                  ))}
-                </div>
-              </div>
-            ) : activeView === 'users' ? (
-              <UsersTable
-                users={users}
-                loading={loading}
-                openUserModal={openUserModal}
-                deleteUser={deleteUser}
-              />
-            ) : activeView === 'categories' ? (
-              <CategoriesView
-                apiUrl={API_URL}
-                showToast={showToast}
-                isAuth={isAuth}
-              />
-            ) : activeView === 'guide' ? (
-              <GuideView apiUrl={API_URL} isAuth={isAuth} showToast={showToast} onBack={() => setActiveView('projects')} />
-            ) : null}
-          </div>
-        </main>
-      </div>
-
-      <Footer isAuth={isAuth} />
+    <DashboardLayout
+      isSidebarCollapsed={isSidebarCollapsed}
+      setIsSidebarCollapsed={setIsSidebarCollapsed}
+      activeView={activeView}
+      setActiveView={setActiveView}
+      isAuth={isAuth}
+      isLight={isLight}
+      toggleTheme={toggleTheme}
+      handleLogout={handleLogout}
+      setShowLogin={setShowLogin}
+      setIsModalOpen={setIsModalOpen}
+      openUserModal={openUserModal}
+      toasts={toasts}
+    >
+      <Dashboard
+        activeView={activeView}
+        setActiveView={setActiveView}
+        projects={projects}
+        loading={loading}
+        isAuth={isAuth}
+        selectedCategory={selectedCategory}
+        setSelectedCategory={setSelectedCategory}
+        dbCategories={dbCategories}
+        openSettingsCardIds={openSettingsCardIds}
+        setOpenSettingsCardIds={setOpenSettingsCardIds}
+        handleProjectUpdate={handleProjectUpdate}
+        promptDelete={setConfirmTarget}
+        setCheckoutTarget={setCheckoutTarget}
+        getIconUrl={getIconUrl}
+        getDeployedUrl={getDeployedUrl}
+        API_URL={API_URL}
+        onViewDetails={setSelectedProjectDetail}
+        onDownload={handleDownloadTrigger}
+        getFilteredProjects={getFilteredProjects}
+        users={users}
+        openUserModal={openUserModal}
+        deleteUser={deleteUser}
+        showToast={showToast}
+      />
 
       <UploadModal
         isOpen={isModalOpen}
@@ -429,10 +362,6 @@ export default function App() {
         showToast={showToast}
         onSuccess={fetchProjects}
       />
-
-      <div className="toast-bin">
-        {toasts.map(t => <div key={t.id} className="toast-item">{t.msg}</div>)}
-      </div>
-    </div>
+    </DashboardLayout>
   );
 }

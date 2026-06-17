@@ -49,7 +49,6 @@ export default function Footer({ isAuth }) {
         }}>
           © {new Date().getFullYear()} DEPLOY ENGINE. All Rights Reserved. Crafted for Bespoke Cloud Architectures.
         </p>
-
       </div>
 
       <div style={{ display: 'flex', gap: '20px', alignItems: 'center' }}>

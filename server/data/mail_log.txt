@@ -91377,3 +91377,23 @@ SERVER -> CLIENT: 221 2.0.0 closing connection d9443c01a7336-2c16609df63sm772524
 
 
 =====================
+[2026-06-17 10:34:03] Attempting template email to vatsalparmar1742002@gmail.com. Key: LIC-WOWJ-PMOR-TLU4-ZDPH. URL: http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public/download/DRP_Doctor?email=vatsalparmar1742002%40gmail.com&pay_id=pay_T2dMhyU81OPddo
+[2026-06-17 10:34:08] SUCCESS: Email sent to vatsalparmar1742002@gmail.com
+--- SMTP Debug Log ---
+[API Send] Initiating request to: https://silverapi.allysoftsolutions.com/email/email-service
+[API Send] Headers: email=test.allysoftsolutions@gmail.com, passkey=********, Content-Type=application/json
+[API Send] Target: vatsalparmar1742002@gmail.com
+HTTP Code: 200
+Response: {"message":"Email sent successfully","messageId":"<b5ecdcd1-0a13-340a-33ef-29c96da49bc7@gmail.com>"}
+
+=====================
+[2026-06-17 10:57:45] Attempting template email to vatsalparmar1742002@gmail.com. Key: LIC-Z08A-BEYM-V9WX-U6XN. URL: http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public/download/DRP_Doctor?email=vatsalparmar1742002%40gmail.com&pay_id=pay_T2dlpubmNBY7iz
+[2026-06-17 10:57:51] SUCCESS: Email sent to vatsalparmar1742002@gmail.com
+--- SMTP Debug Log ---
+[API Send] Initiating request to: https://silverapi.allysoftsolutions.com/email/email-service
+[API Send] Headers: email=test.allysoftsolutions@gmail.com, passkey=********, Content-Type=application/json
+[API Send] Target: vatsalparmar1742002@gmail.com
+HTTP Code: 200
+Response: {"message":"Email sent successfully","messageId":"<be5c11b3-35e7-0540-9fa5-766b9a288373@gmail.com>"}
+
+=====================

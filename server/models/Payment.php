@@ -34,4 +34,20 @@ class Payment {
         $stmt = $this->conn->prepare("DELETE FROM $this->table WHERE template_id = ? AND email = ? AND payment_id = ?");
         return $stmt->execute([$templateId, $email, $paymentId]);
     }
+
+    public function getAll() {
+        $stmt = $this->conn->prepare("SELECT * FROM $this->table ORDER BY created_at DESC");
+        $stmt->execute();
+        return $stmt->fetchAll();
+    }
+
+    public function update($id, $templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt) {
+        $stmt = $this->conn->prepare("UPDATE $this->table SET template_id = ?, name = ?, email = ?, phone = ?, payment_id = ?, license_key = ?, license_used = ?, license_domain = ?, license_activated_at = ? WHERE id = ?");
+        return $stmt->execute([$templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt, $id]);
+    }
+
+    public function delete($id) {
+        $stmt = $this->conn->prepare("DELETE FROM $this->table WHERE id = ?");
+        return $stmt->execute([$id]);
+    }
 }

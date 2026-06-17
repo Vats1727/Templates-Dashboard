@@ -10,7 +10,7 @@ class Mailer {
     private static $defaultFromName = 'DashboardHub';
 
     private static function loadEnv() {
-        if (getenv('EMAIL_SERVICE_EMAIL') === false) {
+        if (empty(getenv('EMAIL_SERVICE_EMAIL'))) {
             $envPath = dirname(__DIR__) . '/.env';
             if (file_exists($envPath)) {
                 $lines = file($envPath, FILE_IGNORE_NEW_LINES | FILE_SKIP_EMPTY_LINES);
@@ -84,7 +84,8 @@ class Mailer {
         $timeout = getenv('EMAIL_SERVICE_TIMEOUT') ? intval(getenv('EMAIL_SERVICE_TIMEOUT')) : 15;
         curl_setopt($ch, CURLOPT_TIMEOUT, $timeout);
 
-        if (getenv('EMAIL_SERVICE_VERIFY_PEER') === 'false') {
+        $verifyPeer = getenv('EMAIL_SERVICE_VERIFY_PEER');
+        if ($verifyPeer === false || strcasecmp(trim($verifyPeer), 'false') === 0 || $verifyPeer === '') {
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
         }

@@ -362,51 +362,25 @@ class ProjectController {
             return;
         }
 
-        $displayName = $template['display_name'] ?? $id;
+        $price = isset($template['price']) ? floatval($template['price']) : 19.99;
+        $amountInPaise = (int)round($price * 100);
 
-        // Dynamically locate or generate the template ZIP file
-        $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
-        if (!file_exists($zipPath)) {
-            error_log("[Dashboard /pay] ZIP file not found at path '$zipPath'. Attempting to generate from source directory...");
-            $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
-            if (is_dir($sourceDir)) {
-                $zipsDir = __DIR__ . '/../data/zips';
-                if (!is_dir($zipsDir)) {
-                    @mkdir($zipsDir, 0777, true);
-                }
-                
-                $zip = new ZipArchive();
-                if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
-                    $files = new RecursiveIteratorIterator(
-                        new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
-                        RecursiveIteratorIterator::LEAVES_ONLY
-                    );
-                    foreach ($files as $name => $file) {
-                        if (!$file->isDir()) {
-                            $filePath = $file->getRealPath();
-                            // Ignore dashboard directory itself to prevent zipping dashboard into the template zip
-                            if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
-                                continue;
-                            }
-                            $relativePath = substr($filePath, strlen($sourceDir) + 1);
-                            $zip->addFile($filePath, $relativePath);
-                        }
-                    }
-                    $zip->close();
-                    error_log("[Dashboard /pay] Successfully created ZIP archive at '$zipPath'.");
-                } else {
-                    error_log("[Dashboard /pay] Failed to open ZipArchive at '$zipPath' for creation.");
-                }
-            } else {
-                error_log("[Dashboard /pay] Source directory '$sourceDir' does not exist. Cannot package ZIP.");
+        if ($amountInPaise > 0) {
+            if (empty($paymentId)) {
+                error_log("[Dashboard /pay] Bad request: Payment ID is missing.");
+                jsonResponse(["status" => "error", "message" => "Payment ID is required for priced templates."], 400);
+                return;
+            }
+
+            $captureResult = $this->captureRazorpayPayment($paymentId, $amountInPaise);
+            if ($captureResult !== true) {
+                error_log("[Dashboard /pay] Payment capture failed for payment ID '$paymentId'. Reason: " . $captureResult);
+                jsonResponse(["status" => "error", "message" => "Payment capture failed: " . $captureResult], 400);
+                return;
             }
         }
 
-        if (!file_exists($zipPath)) {
-            error_log("[Dashboard /pay] ZIP packaging failed. File does not exist at '$zipPath'.");
-            jsonResponse(["status" => "error", "message" => "Could not package the template ZIP file."], 500);
-            return;
-        }
+        $displayName = $template['display_name'] ?? $id;
 
         // Generate unique license key
         $licenseKey = generateLicenseKey();
@@ -442,13 +416,24 @@ class ProjectController {
             $successMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
             file_put_contents($logFile, $successMsg, FILE_APPEND);
             error_log("[Dashboard /pay] SUCCESS: Email sent successfully to '$email'.");
-            jsonResponse(["status" => "success", "message" => "Payment successful! Template download link has been sent to your email."]);
+            jsonResponse([
+                "status" => "success",
+                "message" => "Payment successful! Template download link has been sent to your email.",
+                "license_key" => $licenseKey,
+                "download_url" => $downloadUrl
+            ]);
         } else {
             $failMsg = "[" . date('Y-m-d H:i:s') . "] FAILURE: Email failed to send. Error: " . Mailer::$lastError . "\n";
             $failMsg .= "--- SMTP Debug Log ---\n" . Mailer::$smtpDebugLog . "\n=====================\n";
             file_put_contents($logFile, $failMsg, FILE_APPEND);
             error_log("[Dashboard /pay] FAILURE: Email failed to send to '$email'. Error: " . Mailer::$lastError);
-            jsonResponse(["status" => "error", "message" => "Payment succeeded, but template email delivery failed. Error details: " . Mailer::$lastError], 500);
+            jsonResponse([
+                "status" => "success",
+                "message" => "Payment succeeded, but template email delivery failed. You can copy your license key and download your ZIP file directly from this page.",
+                "license_key" => $licenseKey,
+                "download_url" => $downloadUrl,
+                "email_failed" => true
+            ]);
         }
     }
 
@@ -544,33 +529,48 @@ class ProjectController {
         }
         
         $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
-        if (!file_exists($zipPath)) {
-            // Dynamically create zip if missing
-            $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
-            if (is_dir($sourceDir)) {
-                $zipsDir = __DIR__ . '/../data/zips';
-                if (!is_dir($zipsDir)) {
-                    @mkdir($zipsDir, 0777, true);
-                }
-                
-                $zip = new ZipArchive();
-                if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
-                    $files = new RecursiveIteratorIterator(
-                        new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
-                        RecursiveIteratorIterator::LEAVES_ONLY
-                    );
-                    foreach ($files as $name => $file) {
-                        if (!$file->isDir()) {
-                            $filePath = $file->getRealPath();
-                            if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
-                                continue;
-                            }
-                            $relativePath = substr($filePath, strlen($sourceDir) + 1);
+        
+        // Always dynamically create/update the zip on download to inject the current domain name
+        $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
+        if (is_dir($sourceDir)) {
+            $zipsDir = __DIR__ . '/../data/zips';
+            if (!is_dir($zipsDir)) {
+                @mkdir($zipsDir, 0777, true);
+            }
+            
+            $zip = new ZipArchive();
+            if ($zip->open($zipPath, ZipArchive::CREATE | ZipArchive::OVERWRITE) === TRUE) {
+                $files = new RecursiveIteratorIterator(
+                    new RecursiveDirectoryIterator($sourceDir, RecursiveDirectoryIterator::SKIP_DOTS),
+                    RecursiveIteratorIterator::LEAVES_ONLY
+                );
+                foreach ($files as $name => $file) {
+                    if (!$file->isDir()) {
+                        $filePath = $file->getRealPath();
+                        if (strpos($filePath, $rootDir . DIRECTORY_SEPARATOR . 'dashboard') === 0) {
+                            continue;
+                        }
+                        $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                        
+                        // Dynamically update server API endpoints in index.html/index.php to point to the current downloader's domain
+                        if ($relativePath === 'index.html' || $relativePath === 'index.php') {
+                            $content = file_get_contents($filePath);
+                            $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
+                            $host = $_SERVER['HTTP_HOST'];
+                            $subDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
+                            $currentServerPublicUrl = $protocol . $host . $subDir;
+
+                            // Match pattern like: http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public
+                            $pattern = '/https?:\/\/[^\/]+\/[^\/]+\/dashboard\/server\/public/i';
+                            $content = preg_replace($pattern, $currentServerPublicUrl, $content);
+                            
+                            $zip->addFromString($relativePath, $content);
+                        } else {
                             $zip->addFile($filePath, $relativePath);
                         }
                     }
-                    $zip->close();
                 }
+                $zip->close();
             }
         }
         
@@ -592,5 +592,74 @@ class ProjectController {
             $paymentModel->deleteAuthorization($id, $email, $payId);
         }
         exit;
+    }
+
+    private function captureRazorpayPayment($paymentId, $amountInPaise, $currency = 'INR') {
+        $keyId = $_ENV['RAZORPAY_KEY_ID'] ?? $_SERVER['RAZORPAY_KEY_ID'] ?? getenv('RAZORPAY_KEY_ID');
+        $keySecret = $_ENV['RAZORPAY_KEY_SECRET'] ?? $_SERVER['RAZORPAY_KEY_SECRET'] ?? getenv('RAZORPAY_KEY_SECRET');
+
+        if (empty($keyId) || empty($keySecret)) {
+            error_log("[Razorpay Capture Error] RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is not set in environment.");
+            return "Server configuration error: Razorpay API credentials are not set.";
+        }
+
+        // Razorpay Payment Capture API endpoint
+        $url = "https://api.razorpay.com/v1/payments/" . urlencode($paymentId) . "/capture";
+
+        $fields = [
+            'amount' => $amountInPaise,
+            'currency' => $currency
+        ];
+        $payload = json_encode($fields);
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_POST, true);
+        curl_setopt($ch, CURLOPT_POSTFIELDS, $payload);
+        curl_setopt($ch, CURLOPT_USERPWD, $keyId . ":" . $keySecret);
+        curl_setopt($ch, CURLOPT_HTTPHEADER, [
+            'Content-Type: application/json',
+            'Content-Length: ' . strlen($payload)
+        ]);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+        // Bypass SSL peer verification to prevent handshake errors on servers lacking CA cert configurations
+        $verifyPeer = $_ENV['EMAIL_SERVICE_VERIFY_PEER'] ?? $_SERVER['EMAIL_SERVICE_VERIFY_PEER'] ?? getenv('EMAIL_SERVICE_VERIFY_PEER');
+        if ($verifyPeer === false || strcasecmp(trim($verifyPeer), 'false') === 0 || $verifyPeer === '') {
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        }
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        if ($response === false) {
+            error_log("[Razorpay Capture Error] cURL failure: " . $curlError);
+            return "Network transport failure: " . $curlError;
+        }
+
+        error_log("[Razorpay Capture Response] HTTP Code: " . $httpCode . " Response: " . $response);
+
+        $data = json_decode($response, true);
+        if ($httpCode === 200) {
+            if (isset($data['status']) && $data['status'] === 'captured') {
+                return true;
+            }
+        } else {
+            // Check if it is already captured
+            if (isset($data['error']['description']) && stripos($data['error']['description'], 'already been captured') !== false) {
+                error_log("[Razorpay Capture Notice] Payment already captured.");
+                return true;
+            }
+            if (isset($data['error']['description'])) {
+                return "Razorpay API error: " . $data['error']['description'];
+            }
+            return "Razorpay API returned HTTP " . $httpCode . ". Response: " . $response;
+        }
+
+        return "Unexpected payment status: " . ($data['status'] ?? 'unknown');
     }
 }

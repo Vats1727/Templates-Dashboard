@@ -3,7 +3,7 @@ import {
   ChevronLeft, Plus, Trash2, Edit2, Globe, Key, Package, CheckCircle2, Image, Save, ArrowLeft, ArrowRight, X, Eye, Settings, Sparkles, MoveRight, ZoomIn,
   Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight, Undo, Redo, Palette, Eraser
 } from 'lucide-react';
-import Footer from './Footer';
+import Footer from '../../../shared/components/Footer/Footer';
 
 export default function TemplateDetailView({
   project,

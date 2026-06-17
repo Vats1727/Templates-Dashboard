@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Package, RefreshCw, CheckCircle2, User, Mail, Phone, CreditCard } from 'lucide-react';
+import { Package, RefreshCw, CheckCircle2, User, Mail, Phone, CreditCard, AlertTriangle, Download } from 'lucide-react';
 
 export default function CheckoutModal({
   checkoutTarget,
@@ -14,6 +14,9 @@ export default function CheckoutModal({
   const [billingProcessing, setBillingProcessing] = useState(false);
   const [paymentSuccess, setPaymentSuccess] = useState(false);
   const [purchasedEmail, setPurchasedEmail] = useState('');
+  const [licenseKey, setLicenseKey] = useState('');
+  const [downloadUrl, setDownloadUrl] = useState('');
+  const [emailFailed, setEmailFailed] = useState(false);
 
   // Real-time validation error states
   const [nameError, setNameError] = useState('');
@@ -29,6 +32,9 @@ export default function CheckoutModal({
       setBillingProcessing(false);
       setPaymentSuccess(false);
       setPurchasedEmail('');
+      setLicenseKey('');
+      setDownloadUrl('');
+      setEmailFailed(false);
       setNameError('');
       setEmailError('');
       setPhoneError('');
@@ -147,11 +153,19 @@ export default function CheckoutModal({
           }
 
           if (data && data.status === 'success') {
-            console.log("✅ [Checkout Success] Template successfully processed and email sent to", billingEmail);
+            console.log("✅ [Checkout Success] Template successfully processed");
             console.log("ℹ️ [Server Success Message]:", data.message);
             setPurchasedEmail(billingEmail);
+            setLicenseKey(data.license_key || '');
+            setDownloadUrl(data.download_url || '');
+            setEmailFailed(!!data.email_failed);
             setPaymentSuccess(true);
             if (onSuccess) onSuccess();
+            if (data.email_failed) {
+              showToast("Payment verified! If you do not receive the email shortly, please contact support.", "warning");
+            } else {
+              showToast("Payment verified! Template download link has been sent to your email.");
+            }
           } else {
             console.error("⚠️ [Payment API Error] Server returned error status:", data ? data.status : "unknown");
             console.error("⚠️ [Payment API Error] Detailed Mailer Failure Message:", data ? data.message : "No message provided");
@@ -195,18 +209,19 @@ export default function CheckoutModal({
   if (paymentSuccess) {
     return (
       <div className="modal-mask" style={{ zIndex: 100000 }}>
-        <div className="glass-box" style={{ maxWidth: '420px', width: '90%', textAlign: 'center', padding: '40px 24px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
-          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', marginBottom: 24 }}>
+        <div className="glass-box" style={{ maxWidth: '440px', width: '90%', textAlign: 'center', padding: '30px 24px', border: '1px solid rgba(16, 185, 129, 0.2)' }}>
+          <div style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', width: '64px', height: '64px', borderRadius: '50%', background: 'rgba(16, 185, 129, 0.1)', color: '#10b981', marginBottom: 16 }}>
             <CheckCircle2 size={40} />
           </div>
           <h2 style={{ marginBottom: 12, fontSize: '1.6rem', fontWeight: '800', color: 'var(--text)' }}>
             Payment Verified!
           </h2>
-          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: '1.6', marginBottom: 30 }}>
-            Thank you! Your payment for <strong>{checkoutTarget.displayName}</strong> has been successfully processed.
-            The template ZIP package has been compiled and emailed directly to:
-            <strong style={{ color: 'var(--accent)', display: 'block', marginTop: '10px', wordBreak: 'break-all', fontSize: '0.95rem' }}>{purchasedEmail}</strong>
+          
+          <p style={{ color: 'var(--text-muted)', fontSize: '0.9rem', lineHeight: '1.5', marginBottom: 24 }}>
+            Thank you! Your payment for <strong>{checkoutTarget.displayName}</strong> was processed successfully. 
+            The download link has been emailed to: <strong style={{ color: 'var(--accent)' }}>{purchasedEmail}</strong>
           </p>
+
           <button type="button" className="btn-primary" style={{ width: '100%', background: 'linear-gradient(135deg, #10b981 0%, #059669 100%)', height: '44px', borderRadius: '30px', border: 'none', cursor: 'pointer', fontWeight: '600' }} onClick={onClose}>
             Back to Templates
           </button>
@@ -304,23 +319,23 @@ export default function CheckoutModal({
           <button type="button" className="btn-subtle" style={{ flex: 1, borderRadius: '30px', height: '44px' }} onClick={onClose} disabled={billingProcessing}>
             Cancel
           </button>
-          <button 
-            type="submit" 
-            className="btn-primary" 
-            style={{ 
-              flex: 2, 
-              display: 'flex', 
-              alignItems: 'center', 
-              justifyContent: 'center', 
-              gap: 8, 
-              height: '44px', 
-              borderRadius: '30px', 
-              background: isFormInvalid ? '#cbd5e1' : 'var(--accent-gradient)', 
-              border: 'none', 
-              cursor: isFormInvalid ? 'not-allowed' : 'pointer', 
-              color: isFormInvalid ? '#94a3b8' : '#fff', 
-              fontWeight: '600' 
-            }} 
+          <button
+            type="submit"
+            className="btn-primary"
+            style={{
+              flex: 2,
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: 8,
+              height: '44px',
+              borderRadius: '30px',
+              background: isFormInvalid ? '#cbd5e1' : 'var(--accent-gradient)',
+              border: 'none',
+              cursor: isFormInvalid ? 'not-allowed' : 'pointer',
+              color: isFormInvalid ? '#94a3b8' : '#fff',
+              fontWeight: '600'
+            }}
             disabled={billingProcessing || isFormInvalid}
           >
             {billingProcessing ? <RefreshCw size={16} className="spin" /> : <CreditCard size={16} />}

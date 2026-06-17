@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, ChevronLeft, LayoutDashboard, BookOpen, Users, LogOut, Lock, Tag } from 'lucide-react';
+import { ChevronRight, ChevronLeft, LayoutDashboard, BookOpen, Users, LogOut, Lock, Tag, CreditCard } from 'lucide-react';
 
 export default function Sidebar({
   isSidebarCollapsed,
@@ -67,6 +67,17 @@ export default function Sidebar({
           >
             <Tag size={20} />
             <span className="nav-label">Create Category</span>
+          </div>
+        )}
+
+        {isAuth && (
+          <div
+            className={`nav-item ${activeView === 'payments' ? 'active' : ''}`}
+            onClick={() => setActiveView('payments')}
+            title="Payments Log"
+          >
+            <CreditCard size={20} />
+            <span className="nav-label">Payments Log</span>
           </div>
         )}
       </nav>
