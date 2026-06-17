@@ -220,7 +220,7 @@ class ProjectController {
     }
 
     public function upload() {
-        global $rootDir;
+        global $rootDir, $CONFIG_SUBFOLDER_PATH;
         $providedName = $_POST['projectName'] ?? 'Unknown';
         $category = $_POST['category'] ?? 'General';
         $price = isset($_POST['price']) ? floatval($_POST['price']) : 19.99;
@@ -274,7 +274,7 @@ class ProjectController {
                     $detectedBase = $matches[2]; // e.g. "/Localhost/Spa/spa_v1" or "/Club_Folder_hijama_trivenibrass_v2/spa_v1"
                     
                     if (!empty($detectedBase) && $detectedBase !== "/" && $detectedBase !== ".") {
-                        $targetBase = "/" . $actualName; // e.g. "/spa_v1"
+                        $targetBase = $CONFIG_SUBFOLDER_PATH . "/" . $actualName; // e.g. "/spa_v1" or "/Club_Folder_hijama_trivenibrass_v2/spa_v1"
                         
                         // Replace in index.html
                         $htmlContent = str_replace($detectedBase . '/', $targetBase . '/', $htmlContent);

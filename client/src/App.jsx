@@ -28,7 +28,8 @@ const getIconUrl = (iconPath) => {
   }
 
   const templateBase = import.meta.env.VITE_TEMPLATE_BASE_URL || window.location.origin;
-  return `${templateBase}${iconPath}`;
+  const fullPath = (SUB_PATH && !iconPath.startsWith(SUB_PATH)) ? `${SUB_PATH}${iconPath}` : iconPath;
+  return `${templateBase}${fullPath}`;
 };
 
 const getDeployedUrl = (path) => {
@@ -109,9 +110,9 @@ export default function App() {
     setSelectedProjectDetail(null);
   }, [activeView]);
 
-  // If user is not authenticated, restrict activeView to projects
+  // If user is not authenticated, restrict activeView to projects or guide
   useEffect(() => {
-    if (!isAuth && activeView !== 'projects') {
+    if (!isAuth && activeView !== 'projects' && activeView !== 'guide') {
       setActiveView('projects');
     }
   }, [isAuth, activeView]);

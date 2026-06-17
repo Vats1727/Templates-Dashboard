@@ -32,6 +32,7 @@
             }
         }
         
+        /*
         // 🚀 Always bypass if running on the official live dashboard domain
         if (currentDomain === 'template.allysoftsolutions.com') {
             return;
@@ -49,6 +50,7 @@
         if (!force && (currentDomain === dashboardHost || currentDomain === 'localhost' || currentDomain === '127.0.0.1')) {
             return;
         }
+        */
         
         if (token) {
             // Already validated - let the site load normally

@@ -27,7 +27,7 @@ class Router
     public function resolve()
     {
         $method = $_SERVER['REQUEST_METHOD'];
-        $uri = parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH);
+        $uri = rawurldecode(parse_url($_SERVER['REQUEST_URI'], PHP_URL_PATH));
 
         // 🔥 REMOVE BASE PATH AUTOMATICALLY
         $scriptName = str_replace('\\', '/', dirname($_SERVER['SCRIPT_NAME']));
