@@ -1,8 +1,8 @@
 :root {
   /* Dark Theme (Default) */
-  --bg-page: radial-gradient(circle at 50% 0%, #111827 0%, #030712 100%);
+  --bg-page: radial-gradient(circle at 50% 0%, #0c1222 0%, #060913 100%);
   --surface: rgba(255, 255, 255, 0.03);
-  --surface-solid: #0f172a;
+  --surface-solid: #0e1626;
   --border: rgba(255, 255, 255, 0.08);
   --text: #f9fafb;
   --text-muted: #9ca3af;
@@ -15,7 +15,7 @@
 
 body.light-theme {
   /* Light Theme Overrides */
-  --bg-page: radial-gradient(circle at 50% 0%, #f8fafc 0%, #e2e8f0 100%);
+  --bg-page: radial-gradient(circle at 50% 0%, #f0f6fc 0%, #dbe8f4 100%);
   --surface: rgba(255, 255, 255, 0.7);
   --surface-solid: #ffffff;
   --border: rgba(0, 0, 0, 0.08);
@@ -24,7 +24,7 @@ body.light-theme {
   --accent: #0284c7;
   --shadow: rgba(148, 163, 184, 0.3);
   --card-hover: rgba(255, 255, 255, 0.9);
-  --input-bg: #f1f5f9;
+  --input-bg: #e1eaf4;
 }
 
 * {
@@ -39,6 +39,39 @@ body {
   background: var(--bg-page);
   color: var(--text);
   min-height: 100vh;
+  overflow-x: hidden;
+}
+
+/* Decorative Ambient Glow Background Blobs */
+.bg-glow {
+  position: fixed;
+  width: 60vw;
+  height: 60vw;
+  max-width: 600px;
+  max-height: 600px;
+  border-radius: 50%;
+  filter: blur(140px);
+  pointer-events: none;
+  z-index: -2;
+  opacity: 0.12;
+  transition: opacity 0.5s ease, background 0.5s ease;
+}
+
+.bg-glow-1 {
+  top: -15%;
+  left: -10%;
+  background: var(--accent);
+}
+
+.bg-glow-2 {
+  bottom: -15%;
+  right: -10%;
+  background: #6366f1;
+}
+
+body.light-theme .bg-glow {
+  opacity: 0.07;
+  filter: blur(160px);
 }
 
 /* UTILITIES */
@@ -486,7 +519,7 @@ tr:hover td {
 .dashboard-layout {
   display: flex;
   min-height: 100vh;
-  background: var(--bg-page);
+  background: transparent;
 }
 
 .sidebar {
@@ -628,7 +661,7 @@ tr:hover td {
   flex: 1;
   padding: 40px;
   overflow-x: hidden;
-  background: var(--bg-page);
+  background: transparent;
 }
 
 /* Overriding existing container to utilize full main-area flex */

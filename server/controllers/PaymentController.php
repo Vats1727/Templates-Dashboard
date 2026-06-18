@@ -39,6 +39,7 @@ class PaymentController {
         $phone = trim($body['phone'] ?? '');
         $paymentId = trim($body['payment_id'] ?? '');
         $licenseKey = trim($body['license_key'] ?? '');
+        $paymentMode = trim($body['payment_mode'] ?? 'online');
 
         if (empty($templateId) || empty($name) || empty($email) || empty($phone) || empty($paymentId)) {
             jsonResponse(["status" => "error", "message" => "Template ID, Customer Name, Email, Contact, and Payment ID are required."], 400);
@@ -55,7 +56,7 @@ class PaymentController {
         }
 
         try {
-            $success = $this->payment->create($templateId, $name, $email, $phone, $paymentId, $licenseKey);
+            $success = $this->payment->create($templateId, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
             if ($success) {
                 jsonResponse(["status" => "success", "message" => "Payment record logged successfully."]);
             } else {
@@ -80,6 +81,7 @@ class PaymentController {
         $licenseUsed = intval($body['license_used'] ?? 0);
         $licenseDomain = trim($body['license_domain'] ?? '');
         $licenseActivatedAt = trim($body['license_activated_at'] ?? '');
+        $paymentMode = trim($body['payment_mode'] ?? 'online');
 
         if (empty($templateId) || empty($name) || empty($email) || empty($phone) || empty($paymentId) || empty($licenseKey)) {
             jsonResponse(["status" => "error", "message" => "Template ID, Customer Name, Email, Contact, Payment ID, and License Key are required."], 400);
@@ -97,7 +99,7 @@ class PaymentController {
         }
 
         try {
-            $success = $this->payment->update($id, $templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $formattedActivatedAt);
+            $success = $this->payment->update($id, $templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $formattedActivatedAt, $paymentMode);
             if ($success) {
                 jsonResponse(["status" => "success", "message" => "Payment record revised successfully."]);
             } else {

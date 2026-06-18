@@ -1,7 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { Key, Mail, Lock, Eye, EyeOff } from 'lucide-react';
 
-export default function CredentialEditor({ project, onSave, isAuth, isOpen, onToggle, dbCategories = [] }) {
+export default function CredentialEditor({ project, onSave, isAuth, isOpen, onToggle, dbCategories = [], API_URL, showToast }) {
   const [name, setName] = useState(project.displayName || '');
   const [price, setPrice] = useState(project.price || 19.99);
   const [email, setEmail] = useState(project.adminEmail || '');
@@ -9,6 +9,10 @@ export default function CredentialEditor({ project, onSave, isAuth, isOpen, onTo
   const [categories, setCategories] = useState(project.category ? project.category.split(',').map(c => c.trim()) : []);
   const [hasChanges, setHasChanges] = useState(false);
   const [visible, setVisible] = useState(false);
+  
+  // States for direct cash payment registration
+  const [cashEmail, setCashEmail] = useState('');
+  const [registeringCash, setRegisteringCash] = useState(false);
 
   useEffect(() => {
     setName(project.displayName || '');
@@ -173,6 +177,83 @@ export default function CredentialEditor({ project, onSave, isAuth, isOpen, onTo
               {visible ? <EyeOff size={13} /> : <Eye size={13} />}
             </button>
           </div>
+
+          {/* Direct Cash Purchase Registration Section */}
+          {isAuth && (
+            <div style={{ borderTop: '1px dashed var(--border)', paddingTop: 12, marginTop: 8 }}>
+              <span style={{ fontSize: '0.75rem', fontWeight: '600', color: 'var(--text-muted)', display: 'block', marginBottom: 6 }}>
+                Direct Cash Purchase Registration (E-delivery)
+              </span>
+              <div style={{ display: 'flex', gap: 8 }}>
+                <div className="input-wrap" style={{ marginBottom: 0, flex: 1 }}>
+                  <input
+                    type="email"
+                    className="input-field"
+                    placeholder="Buyer's email address..."
+                    style={{ fontSize: '0.8rem', height: '32px', borderRadius: '6px' }}
+                    value={cashEmail}
+                    onChange={e => setCashEmail(e.target.value)}
+                    disabled={registeringCash}
+                  />
+                </div>
+                <button 
+                  type="button" 
+                  onClick={async () => {
+                    if (!cashEmail.trim()) {
+                      showToast("Please enter a buyer email address.", "error");
+                      return;
+                    }
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cashEmail.trim())) {
+                      showToast("Please enter a valid email address.", "error");
+                      return;
+                    }
+                    setRegisteringCash(true);
+                    try {
+                      const res = await fetch(`${API_URL}/pay`, {
+                        method: 'POST',
+                        headers: { 'Content-Type': 'application/json' },
+                        body: JSON.stringify({
+                          id: project.id,
+                          email: cashEmail.trim(),
+                          payment_mode: 'cash'
+                        })
+                      });
+                      const data = await res.json();
+                      if (data.status === 'success') {
+                        showToast("Cash purchase registered! License details and download link emailed to buyer.", "success");
+                        setCashEmail('');
+                      } else {
+                        showToast(data.message || "Failed to register cash sale.", "error");
+                      }
+                    } catch (err) {
+                      showToast("Network connection error.", "error");
+                    } finally {
+                      setRegisteringCash(false);
+                    }
+                  }}
+                  disabled={registeringCash}
+                  className="btn-primary" 
+                  style={{ 
+                    width: 'auto', 
+                    padding: '0 16px', 
+                    height: '32px', 
+                    fontSize: '0.75rem', 
+                    borderRadius: '6px',
+                    background: 'linear-gradient(135deg, #f59e0b 0%, #d97706 100%)',
+                    boxShadow: '0 2px 6px rgba(245, 158, 11, 0.25)',
+                    margin: 0,
+                    display: 'flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                    cursor: 'pointer'
+                  }}
+                >
+                  {registeringCash ? 'Sending...' : 'Send'}
+                </button>
+              </div>
+            </div>
+          )}
+
           {isAuth && hasChanges && (
             <button className="btn-primary" style={{ padding: '4px', height: '28px', fontSize: '0.75rem', marginTop: 2 }} onClick={doSave}>
               Save Details

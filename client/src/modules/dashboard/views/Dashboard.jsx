@@ -51,6 +51,7 @@ export default function Dashboard({
           onViewDetails={onViewDetails}
           onDownload={onDownload}
           getFilteredProjects={getFilteredProjects}
+          showToast={showToast}
         />
       );
     case 'users':

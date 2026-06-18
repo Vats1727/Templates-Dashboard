@@ -15,7 +15,8 @@ export default function ProjectCard({
   API_URL,
   dbCategories = [],
   onViewDetails,
-  onDownload
+  onDownload,
+  showToast
 }) {
   const p = project;
 
@@ -142,6 +143,8 @@ export default function ProjectCard({
             isOpen={!!openSettingsCardIds[p.id]}
             onToggle={() => setOpenSettingsCardIds(prev => ({ ...prev, [p.id]: !prev[p.id] }))}
             dbCategories={dbCategories}
+            API_URL={API_URL}
+            showToast={showToast}
           />
         )}
       </div>

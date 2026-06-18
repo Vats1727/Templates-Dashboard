@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { CreditCard, Plus, Search, Edit2, Trash2, Copy, CheckCircle2, XCircle } from 'lucide-react';
+import { CreditCard, Plus, Search, Edit2, Trash2, Copy, CheckCircle2, XCircle, RefreshCw } from 'lucide-react';
 import PaymentModal from '../modals/PaymentModal';
 
 export default function PaymentsView({
@@ -12,6 +12,7 @@ export default function PaymentsView({
   const [searchQuery, setSearchQuery] = useState('');
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [selectedPayment, setSelectedPayment] = useState(null);
+  const [sortBy, setSortBy] = useState('date-asc'); // default: oldest to newest (newest at bottom)
   
   // Dynamic list of templates for select list
   const [templates, setTemplates] = useState([]);
@@ -94,6 +95,29 @@ export default function PaymentsView({
     );
   });
 
+  // Sort logic
+  const sortedPayments = [...filteredPayments].sort((a, b) => {
+    if (sortBy === 'date-asc') {
+      return new Date(a.created_at) - new Date(b.created_at);
+    }
+    if (sortBy === 'date-desc') {
+      return new Date(b.created_at) - new Date(a.created_at);
+    }
+    if (sortBy === 'name-asc') {
+      return (a.name || '').localeCompare(b.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'name-desc') {
+      return (b.name || '').localeCompare(a.name || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'email-asc') {
+      return (a.email || '').localeCompare(b.email || '', undefined, { sensitivity: 'base' });
+    }
+    if (sortBy === 'email-desc') {
+      return (b.email || '').localeCompare(a.email || '', undefined, { sensitivity: 'base' });
+    }
+    return 0;
+  });
+
   const formatDateTime = (dateStr) => {
     if (!dateStr) return 'N/A';
     // If it's a standard SQLite YYYY-MM-DD HH:MM:SS string, parse it as UTC
@@ -128,22 +152,94 @@ export default function PaymentsView({
           <CreditCard className="text-accent" /> Payments & Licenses Log
         </h2>
         
-        <button className="btn-primary" onClick={handleOpenCreateModal} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: '36px', borderRadius: '30px', width: 'auto' }}>
-          <Plus size={16} /> Add Payment
-        </button>
+        <div style={{ display: 'flex', gap: 10 }}>
+          <button 
+            type="button"
+            className="btn-subtle" 
+            onClick={fetchPayments} 
+            disabled={loading}
+            style={{ 
+              display: 'inline-flex', 
+              alignItems: 'center', 
+              gap: 6, 
+              height: '36px', 
+              borderRadius: '30px', 
+              width: 'auto',
+              padding: '0 16px',
+              border: '1px solid var(--border)',
+              background: 'transparent',
+              color: 'var(--text)',
+              cursor: 'pointer',
+              fontWeight: '600',
+              fontSize: '0.8rem'
+            }}
+          >
+            <RefreshCw size={14} className={loading ? 'spin' : ''} /> Refresh
+          </button>
+          
+          <button className="btn-primary" onClick={handleOpenCreateModal} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, height: '36px', borderRadius: '30px', width: 'auto' }}>
+            <Plus size={16} /> Add Payment
+          </button>
+        </div>
       </div>
 
-      {/* Filter / Search Bar */}
-      <div className="input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center', marginBottom: '20px', maxWidth: '360px' }}>
-        <Search size={18} style={{ position: 'absolute', left: '14px', color: 'var(--text-muted)', opacity: 0.6 }} />
-        <input
-          type="text"
-          className="input-field"
-          placeholder="Search Name, Email, Payment ID or License Key"
-          value={searchQuery}
-          onChange={e => setSearchQuery(e.target.value)}
-          style={{ paddingLeft: '44px', margin: 0 }}
-        />
+      {/* Toolbar row with Search and Sorting */}
+      <div style={{ display: 'flex', gap: 16, alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', marginBottom: '20px', width: '100%' }}>
+        {/* Filter / Search Bar */}
+        <div className="input-wrap" style={{ position: 'relative', display: 'flex', alignItems: 'center', flex: 1, maxWidth: '360px', margin: 0 }}>
+          <Search size={18} style={{ position: 'absolute', left: '14px', color: 'var(--text-muted)', opacity: 0.6 }} />
+          <input
+            type="text"
+            className="input-field"
+            placeholder="Search Name, Email, Payment ID or License Key"
+            value={searchQuery}
+            onChange={e => setSearchQuery(e.target.value)}
+            style={{ paddingLeft: '44px', margin: 0 }}
+          />
+        </div>
+
+        {/* Sort Selector */}
+        <div style={{ position: 'relative', minWidth: '220px' }}>
+          <select
+            value={sortBy}
+            onChange={e => setSortBy(e.target.value)}
+            className="input-field"
+            style={{
+              margin: 0,
+              width: '100%',
+              padding: '12px 36px 12px 16px',
+              cursor: 'pointer',
+              fontWeight: '600',
+              color: 'var(--text)',
+              background: 'var(--surface)',
+              border: '1px solid var(--border)',
+              borderRadius: '30px',
+              height: '48px',
+              boxSizing: 'border-box',
+              appearance: 'none',
+              WebkitAppearance: 'none'
+            }}
+          >
+            <option value="date-asc">Date (Oldest first)</option>
+            <option value="date-desc">Date (Newest first)</option>
+            <option value="name-asc">Name (A to Z)</option>
+            <option value="name-desc">Name (Z to A)</option>
+            <option value="email-asc">Email (A to Z)</option>
+            <option value="email-desc">Email (Z to A)</option>
+          </select>
+          <div style={{
+            position: 'absolute',
+            right: '16px',
+            top: '50%',
+            transform: 'translateY(-50%)',
+            pointerEvents: 'none',
+            color: 'var(--text-muted)',
+            opacity: 0.8,
+            fontSize: '0.8rem'
+          }}>
+            ▼
+          </div>
+        </div>
       </div>
 
       <div className="table-wrap">
@@ -166,14 +262,14 @@ export default function PaymentsView({
                 </td>
               </tr>
             )}
-            {!loading && filteredPayments.length === 0 && (
+            {!loading && sortedPayments.length === 0 && (
               <tr>
                 <td colSpan="6" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                   No payment records found matching search criteria.
                 </td>
               </tr>
             )}
-            {!loading && filteredPayments.map((p, index) => (
+            {!loading && sortedPayments.map((p, index) => (
               <tr key={p.id}>
                 <td style={{ color: 'var(--text-muted)' }}>{index + 1}.</td>
                 <td>
@@ -189,6 +285,22 @@ export default function PaymentsView({
                   <div style={{ fontFamily: 'monospace', fontSize: '0.85rem' }}>{p.payment_id}</div>
                   <div style={{ fontSize: '0.75rem', color: 'var(--text-muted)', marginTop: 4 }}>
                     {formatDateTime(p.created_at)}
+                  </div>
+                  <div style={{ marginTop: 6, display: 'flex' }}>
+                    <span style={{
+                      padding: '2px 8px',
+                      borderRadius: '10px',
+                      fontSize: '0.7rem',
+                      fontWeight: '700',
+                      textTransform: 'uppercase',
+                      background: p.payment_mode === 'cash' ? 'rgba(245, 158, 11, 0.15)' : 'rgba(16, 185, 129, 0.15)',
+                      color: p.payment_mode === 'cash' ? '#f59e0b' : '#10b981',
+                      border: p.payment_mode === 'cash' ? '1px solid rgba(245, 158, 11, 0.3)' : '1px solid rgba(16, 185, 129, 0.3)',
+                      display: 'inline-flex',
+                      alignItems: 'center'
+                    }}>
+                      {p.payment_mode === 'cash' ? 'Cash' : 'Online'}
+                    </span>
                   </div>
                 </td>
                 <td>
@@ -254,6 +366,15 @@ export default function PaymentsView({
         showToast={showToast}
         onSuccess={fetchPayments}
       />
+      <style>{`
+        @keyframes spin {
+          from { transform: rotate(0deg); }
+          to { transform: rotate(360deg); }
+        }
+        .spin {
+          animation: spin 1s linear infinite;
+        }
+      `}</style>
     </div>
   );
 }

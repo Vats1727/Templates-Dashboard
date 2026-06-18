@@ -32,7 +32,7 @@ export default function DashboardLayout({
           setShowLogin={setShowLogin}
         />
 
-        <main className="dashboard-main" style={{ flex: 1 }}>
+        <main className="dashboard-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '40px 40px 0 40px' }}>
           <Topbar
             isLight={isLight}
             toggleTheme={toggleTheme}
@@ -43,13 +43,13 @@ export default function DashboardLayout({
             openUserModal={openUserModal}
           />
 
-          <div className="container">
+          <div className="container" style={{ flex: 1 }}>
             {children}
           </div>
+
+          <Footer isAuth={isAuth} />
         </main>
       </div>
-
-      <Footer isAuth={isAuth} />
 
       <div className="toast-bin">
         {toasts.map(t => <div key={t.id} className="toast-item">{t.msg}</div>)}

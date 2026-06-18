@@ -18,6 +18,7 @@ export default function PaymentModal({
   const [licenseUsed, setLicenseUsed] = useState(0);
   const [licenseDomain, setLicenseDomain] = useState('');
   const [licenseActivatedAt, setLicenseActivatedAt] = useState('');
+  const [paymentMode, setPaymentMode] = useState('online');
 
   const [submitting, setSubmitting] = useState(false);
 
@@ -33,6 +34,7 @@ export default function PaymentModal({
         setLicenseUsed(parseInt(payment.license_used) || 0);
         setLicenseDomain(payment.license_domain || '');
         setLicenseActivatedAt(payment.license_activated_at || '');
+        setPaymentMode(payment.payment_mode || 'online');
       } else {
         // Pre-fill a dummy manual payment ID for convenience
         setTemplateId(templates.length > 0 ? templates[0].id : '');
@@ -44,6 +46,7 @@ export default function PaymentModal({
         setLicenseUsed(0);
         setLicenseDomain('');
         setLicenseActivatedAt('');
+        setPaymentMode('cash'); // Default manual admin logs to cash
       }
     }
   }, [isOpen, payment, templates]);
@@ -67,7 +70,8 @@ export default function PaymentModal({
       email: email,
       phone: phone,
       payment_id: paymentId,
-      license_key: licenseKey
+      license_key: licenseKey,
+      payment_mode: paymentMode
     };
 
     if (isEdit) {
@@ -184,6 +188,22 @@ export default function PaymentModal({
             disabled={submitting}
             style={{ margin: 0 }}
           />
+        </div>
+
+        {/* Payment Mode */}
+        <div style={{ marginBottom: 14 }}>
+          <label style={{ fontSize: '0.8rem', color: 'var(--text-muted)', display: 'block', marginBottom: 4 }}>Payment Mode</label>
+          <select 
+            value={paymentMode} 
+            onChange={e => setPaymentMode(e.target.value)}
+            className="input-field" 
+            style={{ width: '100%', display: 'block', margin: 0 }}
+            required
+            disabled={submitting}
+          >
+            <option value="online">Online</option>
+            <option value="cash">Cash</option>
+          </select>
         </div>
 
         {/* License Key */}

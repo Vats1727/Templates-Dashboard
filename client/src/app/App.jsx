@@ -178,11 +178,16 @@ export default function App() {
     }
   };
 
-  const handleLogout = () => {
+  const handleLogout = async () => {
+    try {
+      await fetch(`${API_URL}/logout`, { method: 'POST' });
+    } catch (e) {
+      console.error("Failed to destroy server session:", e);
+    }
     localStorage.removeItem('dash_auth');
     setIsAuth(false);
     setActiveView('projects');
-    window.location.href = './login.html';
+    window.location.href = './index.html';
   };
 
   const handleUpload = async (e) => {

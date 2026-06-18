@@ -100,6 +100,7 @@ class Database {
             email TEXT NOT NULL,
             phone TEXT NOT NULL,
             payment_id TEXT NOT NULL,
+            payment_mode TEXT DEFAULT 'online',
             created_at DATETIME DEFAULT CURRENT_TIMESTAMP
         )");
 
@@ -118,6 +119,10 @@ class Database {
 
         try {
             self::$pdo->exec("ALTER TABLE payments ADD COLUMN license_activated_at DATETIME DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN payment_mode TEXT DEFAULT 'online'");
         } catch (Exception $e) { /* column exists */ }
 
         // Clean up any test payment residues from global templates

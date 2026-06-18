@@ -45,7 +45,14 @@ class Mailer {
         // Build public logo URL to avoid large base64 payload which triggers "request entity too large" (500) on the API side
         $protocol = (!empty($_SERVER['HTTPS']) && $_SERVER['HTTPS'] !== 'off') ? "https://" : "http://";
         $host = $_SERVER['HTTP_HOST'] ?? 'localhost';
-        if (php_sapi_name() === 'cli') {
+        
+        $hostParts = explode(':', $host);
+        $cleanHost = strtolower(trim($hostParts[0]));
+        $isLocal = ($cleanHost === 'localhost' || $cleanHost === '127.0.0.1' || substr($cleanHost, -6) === '.local' || substr($cleanHost, -5) === '.test');
+        
+        if ($isLocal) {
+            $logoUrl = 'https://template.allysoftsolutions.com/server/assets/Favicon_Logo.png';
+        } else if (php_sapi_name() === 'cli') {
             $logoUrl = $protocol . $host . '/Templates-Dashboard/server/assets/Favicon_Logo.png';
         } else {
             $scriptName = $_SERVER['SCRIPT_NAME'] ?? '';

@@ -333,13 +333,31 @@ class ProjectController {
         $email = trim($body['email'] ?? '');
         $phone = trim($body['phone'] ?? '');
         $paymentId = $body['payment_id'] ?? '';
+        $paymentMode = trim($body['payment_mode'] ?? 'online');
         
-        error_log("[Dashboard /pay] Endpoint reached. Template ID: '$id', Name: '$name', Email: '$email', Phone: '$phone', Payment ID: '$paymentId'");
+        error_log("[Dashboard /pay] Endpoint reached. Template ID: '$id', Name: '$name', Email: '$email', Phone: '$phone', Payment ID: '$paymentId', Mode: '$paymentMode'");
         
         if (empty($id)) {
             error_log("[Dashboard /pay] Bad request: Template ID is missing.");
             jsonResponse(["status" => "error", "message" => "Template ID is required."], 400);
             return;
+        }
+
+        if ($paymentMode === 'cash') {
+            if (!isset($_SESSION['user_id'])) {
+                error_log("[Dashboard /pay] Unauthorized: Cash payment requested but no admin session active.");
+                jsonResponse(["status" => "error", "message" => "Unauthorized access to register cash payments."], 403);
+                return;
+            }
+            if (empty($name)) {
+                $name = 'Direct Cash Buyer';
+            }
+            if (empty($phone)) {
+                $phone = 'N/A';
+            }
+            if (empty($paymentId)) {
+                $paymentId = 'CASH-' . strtoupper(bin2hex(random_bytes(5)));
+            }
         }
         
         if (empty($name) || empty($phone)) {
@@ -365,7 +383,7 @@ class ProjectController {
         $price = isset($template['price']) ? floatval($template['price']) : 19.99;
         $amountInPaise = (int)round($price * 100);
 
-        if ($amountInPaise > 0) {
+        if ($paymentMode !== 'cash' && $amountInPaise > 0) {
             if (empty($paymentId)) {
                 error_log("[Dashboard /pay] Bad request: Payment ID is missing.");
                 jsonResponse(["status" => "error", "message" => "Payment ID is required for priced templates."], 400);
@@ -389,7 +407,7 @@ class ProjectController {
         // Store transaction properly in project database (payments table)
         try {
             $paymentModel = new Payment($this->db);
-            $paymentModel->create($id, $name, $email, $phone, $paymentId, $licenseKey);
+            $paymentModel->create($id, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
             error_log("[Dashboard /pay] Successfully stored payment record in database.");
         } catch (PDOException $e) {
             error_log("[Dashboard /pay] SQLite payment insert failed: " . $e->getMessage());

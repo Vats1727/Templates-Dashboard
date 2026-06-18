@@ -8,9 +8,9 @@ class Payment {
         $this->conn = $db;
     }
 
-    public function create($templateId, $name, $email, $phone, $paymentId, $licenseKey) {
-        $stmt = $this->conn->prepare("INSERT INTO $this->table (template_id, name, email, phone, payment_id, license_key) VALUES (?, ?, ?, ?, ?, ?)");
-        return $stmt->execute([$templateId, $name, $email, $phone, $paymentId, $licenseKey]);
+    public function create($templateId, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode = 'online') {
+        $stmt = $this->conn->prepare("INSERT INTO $this->table (template_id, name, email, phone, payment_id, license_key, payment_mode) VALUES (?, ?, ?, ?, ?, ?, ?)");
+        return $stmt->execute([$templateId, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode]);
     }
 
     public function findByLicenseKey($licenseKey) {
@@ -36,14 +36,14 @@ class Payment {
     }
 
     public function getAll() {
-        $stmt = $this->conn->prepare("SELECT * FROM $this->table ORDER BY created_at DESC");
+        $stmt = $this->conn->prepare("SELECT * FROM $this->table ORDER BY created_at ASC");
         $stmt->execute();
         return $stmt->fetchAll();
     }
 
-    public function update($id, $templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt) {
-        $stmt = $this->conn->prepare("UPDATE $this->table SET template_id = ?, name = ?, email = ?, phone = ?, payment_id = ?, license_key = ?, license_used = ?, license_domain = ?, license_activated_at = ? WHERE id = ?");
-        return $stmt->execute([$templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt, $id]);
+    public function update($id, $templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt, $paymentMode = 'online') {
+        $stmt = $this->conn->prepare("UPDATE $this->table SET template_id = ?, name = ?, email = ?, phone = ?, payment_id = ?, license_key = ?, license_used = ?, license_domain = ?, license_activated_at = ?, payment_mode = ? WHERE id = ?");
+        return $stmt->execute([$templateId, $name, $email, $phone, $paymentId, $licenseKey, $licenseUsed, $licenseDomain, $licenseActivatedAt, $paymentMode, $id]);
     }
 
     public function delete($id) {
