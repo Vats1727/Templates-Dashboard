@@ -125,6 +125,42 @@ class Database {
             self::$pdo->exec("ALTER TABLE payments ADD COLUMN payment_mode TEXT DEFAULT 'online'");
         } catch (Exception $e) { /* column exists */ }
 
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN download_count INTEGER DEFAULT 0");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("CREATE UNIQUE INDEX IF NOT EXISTS idx_payments_license_key ON payments (license_key)");
+        } catch (Exception $e) { /* index exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN installation_id TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN registered_host TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN root_domain TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN installation_type TEXT DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN activated_at DATETIME DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN last_verified_at DATETIME DEFAULT NULL");
+        } catch (Exception $e) { /* column exists */ }
+
+        try {
+            self::$pdo->exec("ALTER TABLE payments ADD COLUMN status TEXT DEFAULT 'Pending'");
+        } catch (Exception $e) { /* column exists */ }
+
         // Clean up any test payment residues from global templates
         self::$pdo->exec("UPDATE templates SET is_paid = 0");
 

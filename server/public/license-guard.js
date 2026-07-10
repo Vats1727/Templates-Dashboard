@@ -52,6 +52,38 @@
         
         if (token) {
             // Already validated - let the site load normally
+            // Execute automatic background verification to check status changes (e.g. suspension)
+            const storedKey = localStorage.getItem('template_license_key');
+            const storedInstId = localStorage.getItem('template_installation_id');
+            if (storedKey) {
+                fetch(CONFIG.apiEndpoint, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'application/json' },
+                    body: JSON.stringify({
+                        license_key: storedKey,
+                        domain: currentDomain,
+                        installation_id: storedInstId || ''
+                    })
+                })
+                .then(async (res) => {
+                    if (res.status === 403) {
+                        // License blocked or copied elsewhere. Clear credentials & lock template.
+                        localStorage.removeItem(CONFIG.localStorageKey);
+                        localStorage.removeItem('template_license_key');
+                        localStorage.removeItem('template_installation_id');
+                        window.location.reload();
+                    } else if (res.ok) {
+                        const data = await res.json();
+                        if (data && data.status === 'success') {
+                            if (data.installation_id) {
+                                localStorage.setItem('template_installation_id', data.installation_id);
+                            }
+                            localStorage.setItem(CONFIG.localStorageKey, data.activation_token);
+                        }
+                    }
+                })
+                .catch(() => {});
+            }
             return;
         }
 
@@ -145,15 +177,25 @@
             button.disabled = true;
             errorDiv.style.display = 'none';
 
+            const localInstId = localStorage.getItem('template_installation_id') || '';
+
             try {
                 const res = await fetch(CONFIG.apiEndpoint, {
                     method: 'POST',
                     headers: { 'Content-Type': 'application/json' },
-                    body: JSON.stringify({ license_key: key, domain: currentDomain })
+                    body: JSON.stringify({ 
+                        license_key: key, 
+                        domain: currentDomain, 
+                        installation_id: localInstId 
+                    })
                 });
                 const data = await res.ok ? await res.json() : null;
                 
                 if (data && data.status === 'success') {
+                    localStorage.setItem('template_license_key', key);
+                    if (data.installation_id) {
+                        localStorage.setItem('template_installation_id', data.installation_id);
+                    }
                     localStorage.setItem(CONFIG.localStorageKey, data.activation_token);
                     overlay.remove();
                 } else {

@@ -198,7 +198,7 @@ class Mailer {
             </div>
 
             <p style='color: #475569; font-size: 15px; line-height: 1.6; margin: 12px 0;'>
-                Your template ZIP is ready for secure one-time download:
+                Your template ZIP is ready for secure download:
             </p>
 
             <!-- Download Button -->
@@ -211,7 +211,7 @@ class Mailer {
             <!-- Info Notice -->
             <div style='background: #e6f1fb; border-radius: 8px; padding: 12px 16px; border-left: 4px solid #378add; margin-bottom: 24px;'>
                 <p style='margin: 0; font-size: 13px; color: #0c447c;'>
-                    <strong>Important:</strong> This is a single-use download link — it expires immediately after use. The license key can only be activated on one domain.
+                    <strong>Important:</strong> You can use this link to download the template at any time. The license key can only be activated on one domain.
                 </p>
             </div>
 

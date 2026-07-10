@@ -383,7 +383,7 @@ class ProjectController {
         $price = isset($template['price']) ? floatval($template['price']) : 19.99;
         $amountInPaise = (int)round($price * 100);
 
-        if ($paymentMode !== 'cash' && $amountInPaise > 0) {
+        if ($paymentMode !== 'cash') {
             if (empty($paymentId)) {
                 error_log("[Dashboard /pay] Bad request: Payment ID is missing.");
                 jsonResponse(["status" => "error", "message" => "Payment ID is required for priced templates."], 400);
@@ -400,17 +400,27 @@ class ProjectController {
 
         $displayName = $template['display_name'] ?? $id;
 
-        // Generate unique license key
-        $licenseKey = generateLicenseKey();
-        error_log("[Dashboard /pay] Generated license key: '$licenseKey'");
+        $paymentModel = new Payment($this->db);
+        $inserted = false;
+        $retries = 0;
+        $maxRetries = 5;
+        $licenseKey = '';
 
-        // Store transaction properly in project database (payments table)
-        try {
-            $paymentModel = new Payment($this->db);
-            $paymentModel->create($id, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
-            error_log("[Dashboard /pay] Successfully stored payment record in database.");
-        } catch (PDOException $e) {
-            error_log("[Dashboard /pay] SQLite payment insert failed: " . $e->getMessage());
+        while (!$inserted) {
+            $licenseKey = generateUniqueLicenseKey($this->db);
+            try {
+                $paymentModel->create($id, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
+                $inserted = true;
+                error_log("[Dashboard /pay] Successfully stored payment record in database.");
+            } catch (PDOException $e) {
+                $retries++;
+                error_log("[Dashboard /pay] SQLite payment insert failed (Attempt $retries): " . $e->getMessage());
+                if ($retries >= $maxRetries) {
+                    error_log("[Dashboard /pay] SQLite payment insert failed permanently after $maxRetries attempts.");
+                    jsonResponse(["status" => "error", "message" => "An internal database conflict occurred while processing your license key. Please contact support."], 500);
+                    return;
+                }
+            }
         }
 
         // Construct the secure, expiring private download URL
@@ -460,6 +470,7 @@ class ProjectController {
         $body = json_decode($raw, true);
         $licenseKey = trim($body['license_key'] ?? '');
         $domain = trim($body['domain'] ?? '');
+        $clientInstallationId = trim($body['installation_id'] ?? '');
         
         if (empty($licenseKey) || empty($domain)) {
             jsonResponse(["status" => "error", "message" => "License key and domain are required for verification."], 400);
@@ -473,42 +484,101 @@ class ProjectController {
             jsonResponse(["status" => "error", "message" => "Invalid license key. Please check your purchase receipt."], 404);
             return;
         }
+
+        // Check if license is blocked
+        if (isset($payment['status']) && $payment['status'] === 'Blocked') {
+            jsonResponse(["status" => "error", "message" => "This license key has been suspended. Please contact support."], 403);
+            return;
+        }
+        
+        $cleanNewDomain = normalizeHost($domain);
+        $rootNewDomain = extractRootDomain($domain);
+        $type = ($cleanNewDomain === 'localhost') ? 'localhost' : 'domain';
         
         $used = (int)$payment['license_used'];
-        $storedDomain = $payment['license_domain'];
+        $storedInstallationId = $payment['installation_id'] ?? '';
+        $storedHost = $payment['registered_host'] ?? $payment['license_domain'] ?? '';
         
-        $cleanFn = function($d) {
-            $d = preg_replace('/^https?:\/\//i', '', strtolower(trim($d)));
-            $d = preg_replace('/^www\./i', '', $d);
-            return explode(':', $d)[0];
-        };
+        // 1. Automatic Migration for Legacy Licenses
+        if ($used === 1 && empty($storedInstallationId)) {
+            $storedInstallationId = generateInstallationId();
+            $paymentModel->bindInstallation(
+                $payment['id'],
+                $storedInstallationId,
+                $domain,
+                $rootNewDomain,
+                $type,
+                'Activated'
+            );
+            // Refresh payment data
+            $payment = $paymentModel->findByLicenseKey($licenseKey);
+            $used = (int)$payment['license_used'];
+            $storedHost = $payment['registered_host'] ?? $payment['license_domain'] ?? '';
+        }
         
-        $cleanNewDomain = $cleanFn($domain);
-        
-        if ($used === 1) {
-            $cleanStoredDomain = $cleanFn($storedDomain);
-            
-            if ($cleanNewDomain !== $cleanStoredDomain) {
-                jsonResponse([
-                    "status" => "error", 
-                    "message" => "This license key has already been activated on another domain: " . $storedDomain
-                ], 403);
-                return;
-            }
+        // 2. First Activation
+        if ($used === 0) {
+            $newInstallationId = generateInstallationId();
+            $paymentModel->bindInstallation(
+                $payment['id'],
+                $newInstallationId,
+                $domain,
+                $rootNewDomain,
+                $type,
+                'Activated'
+            );
             
             jsonResponse([
                 "status" => "success", 
-                "message" => "License key verified (re-activation).", 
+                "message" => "License key activated successfully.", 
+                "installation_id" => $newInstallationId,
                 "activation_token" => md5($licenseKey . $cleanNewDomain)
             ]);
             return;
         }
         
-        $paymentModel->updateActivation($domain, $payment['id']);
+        // 3. Subsequent Verifications
+        $cleanStoredHost = normalizeHost($storedHost);
+        $storedRoot = $payment['root_domain'] ?? extractRootDomain($storedHost);
+        
+        $isMatch = false;
+        
+        // Match by Installation ID (timing-safe comparison)
+        if (!empty($clientInstallationId) && !empty($storedInstallationId)) {
+            if (hash_equals($storedInstallationId, $clientInstallationId)) {
+                $isMatch = true;
+            }
+        }
+        
+        // Match by domain/host normalization (backup & auto-repair)
+        if (!$isMatch) {
+            if ($cleanNewDomain === $cleanStoredHost) {
+                $isMatch = true;
+            } elseif ($type === 'domain' && $cleanStoredHost !== 'localhost') {
+                // If they share the same root domain
+                if ($rootNewDomain === $storedRoot) {
+                    $isMatch = true;
+                }
+            } elseif ($cleanNewDomain === 'localhost' && $cleanStoredHost === 'localhost') {
+                $isMatch = true;
+            }
+        }
+        
+        if (!$isMatch) {
+            jsonResponse([
+                "status" => "error", 
+                "message" => "This license key has already been activated on another installation/domain: " . $storedHost
+            ], 403);
+            return;
+        }
+        
+        // Successful verification - update verification timestamp
+        $paymentModel->updateVerificationTime($payment['id']);
         
         jsonResponse([
             "status" => "success", 
-            "message" => "License key activated successfully.", 
+            "message" => "License key verified.", 
+            "installation_id" => $storedInstallationId,
             "activation_token" => md5($licenseKey . $cleanNewDomain)
         ]);
     }
@@ -529,10 +599,10 @@ class ProjectController {
         
         $paymentModel = new Payment($this->db);
 
-        if (!$isAdmin) {
-            $email = $_GET['email'] ?? '';
-            $payId = $_GET['pay_id'] ?? '';
+        $email = $_GET['email'] ?? '';
+        $payId = $_GET['pay_id'] ?? '';
 
+        if (!$isAdmin) {
             if (empty($email) || empty($payId)) {
                 jsonResponse(["status" => "error", "message" => "Authorization parameters missing."], 403);
                 return;
@@ -545,8 +615,10 @@ class ProjectController {
                 return;
             }
         }
-        
-        $zipPath = __DIR__ . '/../data/zips/' . $id . '.zip';
+
+        // Use a unique temporary ZIP file to prevent concurrent access lock conflicts on Windows XAMPP
+        $tempZipName = $id . '_' . bin2hex(random_bytes(8)) . '.zip';
+        $zipPath = __DIR__ . '/../data/zips/' . $tempZipName;
         
         // Always dynamically create/update the zip on download to inject the current domain name
         $sourceDir = realpath($rootDir . DIRECTORY_SEPARATOR . $id);
@@ -569,6 +641,8 @@ class ProjectController {
                             continue;
                         }
                         $relativePath = substr($filePath, strlen($sourceDir) + 1);
+                        // Ensure ZIP standard forward slashes on Windows for cross-platform compatibility
+                        $relativePath = str_replace('\\', '/', $relativePath);
                         
                         // Dynamically update server API endpoints in index.html/index.php to point to the current downloader's domain
                         if ($relativePath === 'index.html' || $relativePath === 'index.php') {
@@ -578,8 +652,8 @@ class ProjectController {
                             $subDir = rtrim(dirname($_SERVER['SCRIPT_NAME']), '/\\');
                             $currentServerPublicUrl = $protocol . $host . $subDir;
 
-                            // Match pattern like: http://localhost:8080/Club_Folder_hijama_trivenibrass_v2/dashboard/server/public
-                            $pattern = '/https?:\/\/[^\/]+\/[^\/]+\/dashboard\/server\/public/i';
+                            // Robust pattern to match host with or without nested directories (e.g. subfolders like Club_Folder_hijama_trivenibrass_v2)
+                            $pattern = '/https?:\/\/[^\/]+(?:\/[^\/]+)*\/dashboard\/server\/public/i';
                             $content = preg_replace($pattern, $currentServerPublicUrl, $content);
                             
                             $zip->addFromString($relativePath, $content);
@@ -607,12 +681,81 @@ class ProjectController {
         readfile($zipPath);
         
         if (!$isAdmin) {
-            $paymentModel->deleteAuthorization($id, $email, $payId);
+            $paymentModel->incrementDownloadCount($id, $email, $payId);
         }
+        @unlink($zipPath);
         exit;
     }
 
+    private function getRazorpayPaymentDetails($paymentId) {
+        $keyId = $_ENV['RAZORPAY_KEY_ID'] ?? $_SERVER['RAZORPAY_KEY_ID'] ?? getenv('RAZORPAY_KEY_ID');
+        $keySecret = $_ENV['RAZORPAY_KEY_SECRET'] ?? $_SERVER['RAZORPAY_KEY_SECRET'] ?? getenv('RAZORPAY_KEY_SECRET');
+
+        if (empty($keyId) || empty($keySecret)) {
+            error_log("[Razorpay Details Error] RAZORPAY_KEY_ID or RAZORPAY_KEY_SECRET is not set in environment.");
+            return null;
+        }
+
+        $url = "https://api.razorpay.com/v1/payments/" . urlencode($paymentId);
+
+        $ch = curl_init();
+        curl_setopt($ch, CURLOPT_URL, $url);
+        curl_setopt($ch, CURLOPT_RETURNTRANSFER, true);
+        curl_setopt($ch, CURLOPT_USERPWD, $keyId . ":" . $keySecret);
+        curl_setopt($ch, CURLOPT_TIMEOUT, 30);
+
+        // Bypass SSL peer verification to prevent handshake errors on servers lacking CA cert configurations
+        $verifyPeer = $_ENV['EMAIL_SERVICE_VERIFY_PEER'] ?? $_SERVER['EMAIL_SERVICE_VERIFY_PEER'] ?? getenv('EMAIL_SERVICE_VERIFY_PEER');
+        if ($verifyPeer === null || $verifyPeer === false || strcasecmp(trim($verifyPeer), 'true') !== 0 || $verifyPeer === '') {
+            curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
+            curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
+        }
+
+        $response = curl_exec($ch);
+        $httpCode = curl_getinfo($ch, CURLINFO_HTTP_CODE);
+        $curlError = curl_error($ch);
+        curl_close($ch);
+
+        if ($response === false) {
+            error_log("[Razorpay Details Error] cURL failure: " . $curlError);
+            return null;
+        }
+
+        $data = json_decode($response, true);
+        if ($httpCode === 200) {
+            return $data;
+        }
+
+        error_log("[Razorpay Details Error] HTTP Code: " . $httpCode . " Response: " . $response);
+        return null;
+    }
+
     private function captureRazorpayPayment($paymentId, $amountInPaise, $currency = 'INR') {
+        // 1. Fetch payment details to check status and handle automatic capture scenarios
+        $details = $this->getRazorpayPaymentDetails($paymentId);
+        if ($details) {
+            $status = $details['status'] ?? '';
+            if ($status === 'captured') {
+                error_log("[Razorpay Capture Notice] Payment already captured on Razorpay.");
+                return true;
+            }
+            if ($status === 'refunded') {
+                error_log("[Razorpay Capture Error] Payment already refunded on Razorpay.");
+                return "Payment has already been refunded on Razorpay.";
+            }
+            if ($status === 'failed') {
+                error_log("[Razorpay Capture Error] Payment failed on Razorpay.");
+                return "Payment failed on Razorpay.";
+            }
+            // Use the actual authorized amount and currency from Razorpay to avoid mismatch errors
+            if (isset($details['amount'])) {
+                $amountInPaise = (int)$details['amount'];
+            }
+            if (isset($details['currency'])) {
+                $currency = $details['currency'];
+            }
+        }
+
         $keyId = $_ENV['RAZORPAY_KEY_ID'] ?? $_SERVER['RAZORPAY_KEY_ID'] ?? getenv('RAZORPAY_KEY_ID');
         $keySecret = $_ENV['RAZORPAY_KEY_SECRET'] ?? $_SERVER['RAZORPAY_KEY_SECRET'] ?? getenv('RAZORPAY_KEY_SECRET');
 
@@ -644,7 +787,7 @@ class ProjectController {
 
         // Bypass SSL peer verification to prevent handshake errors on servers lacking CA cert configurations
         $verifyPeer = $_ENV['EMAIL_SERVICE_VERIFY_PEER'] ?? $_SERVER['EMAIL_SERVICE_VERIFY_PEER'] ?? getenv('EMAIL_SERVICE_VERIFY_PEER');
-        if ($verifyPeer === false || strcasecmp(trim($verifyPeer), 'false') === 0 || $verifyPeer === '') {
+        if ($verifyPeer === null || $verifyPeer === false || strcasecmp(trim($verifyPeer), 'true') !== 0 || $verifyPeer === '') {
             curl_setopt($ch, CURLOPT_SSL_VERIFYPEER, false);
             curl_setopt($ch, CURLOPT_SSL_VERIFYHOST, false);
         }
@@ -668,7 +811,7 @@ class ProjectController {
             }
         } else {
             // Check if it is already captured
-            if (isset($data['error']['description']) && stripos($data['error']['description'], 'already been captured') !== false) {
+            if (isset($data['error']['description']) && (stripos($data['error']['description'], 'already') !== false || stripos($data['error']['description'], 'captured') !== false)) {
                 error_log("[Razorpay Capture Notice] Payment already captured.");
                 return true;
             }

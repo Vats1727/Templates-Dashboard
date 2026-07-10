@@ -51,19 +51,37 @@ class PaymentController {
             return;
         }
 
+        $isGenerated = false;
         if (empty($licenseKey)) {
-            $licenseKey = generateLicenseKey();
+            $licenseKey = generateUniqueLicenseKey($this->db);
+            $isGenerated = true;
         }
 
-        try {
-            $success = $this->payment->create($templateId, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
-            if ($success) {
-                jsonResponse(["status" => "success", "message" => "Payment record logged successfully."]);
-            } else {
-                jsonResponse(["status" => "error", "message" => "Failed to record payment in database."], 500);
+        $inserted = false;
+        $retries = 0;
+        $maxRetries = 5;
+
+        while (!$inserted) {
+            try {
+                $success = $this->payment->create($templateId, $name, $email, $phone, $paymentId, $licenseKey, $paymentMode);
+                if ($success) {
+                    jsonResponse(["status" => "success", "message" => "Payment record logged successfully."]);
+                    return;
+                } else {
+                    jsonResponse(["status" => "error", "message" => "Failed to record payment in database."], 500);
+                    return;
+                }
+            } catch (PDOException $e) {
+                if ($isGenerated && $retries < $maxRetries) {
+                    $retries++;
+                    error_log("[PaymentController create] Unique constraint retry $retries: " . $e->getMessage());
+                    $licenseKey = generateUniqueLicenseKey($this->db);
+                    continue;
+                }
+                error_log("[PaymentController create] Database error: " . $e->getMessage());
+                jsonResponse(["status" => "error", "message" => "Database conflict: The license key or payment ID already exists."], 409);
+                return;
             }
-        } catch (PDOException $e) {
-            jsonResponse(["status" => "error", "message" => "Database conflict or error: " . $e->getMessage()], 500);
         }
     }
 

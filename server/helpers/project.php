@@ -119,9 +119,68 @@ function generateLicenseKey() {
     $key = "LIC-";
     for ($i = 0; $i < 4; $i++) {
         for ($j = 0; $j < 4; $j++) {
-            $key .= $chars[rand(0, strlen($chars) - 1)];
+            $key .= $chars[random_int(0, strlen($chars) - 1)];
         }
         if ($i < 3) $key .= "-";
     }
     return $key;
+}
+
+function generateUniqueLicenseKey($db) {
+    require_once __DIR__ . '/../models/Payment.php';
+    $paymentModel = new Payment($db);
+    do {
+        $key = generateLicenseKey();
+        $exists = $paymentModel->findByLicenseKey($key);
+    } while ($exists);
+    return $key;
+}
+
+function normalizeHost($host) {
+    $host = trim(strtolower($host));
+    // Remove protocol
+    $host = preg_replace('/^https?:\/\//i', '', $host);
+    // Strip trailing slashes and paths
+    $host = explode('/', $host)[0];
+    // Remove port numbers
+    $host = explode(':', $host)[0];
+    // Remove leading www.
+    $host = preg_replace('/^www\./i', '', $host);
+    
+    // Normalize localhost variations
+    if ($host === '127.0.0.1' || $host === '::1' || $host === 'localhost') {
+        return 'localhost';
+    }
+    return $host;
+}
+
+function extractRootDomain($host) {
+    $host = normalizeHost($host);
+    if ($host === 'localhost' || filter_var($host, FILTER_VALIDATE_IP)) {
+        return $host;
+    }
+    
+    $parts = explode('.', $host);
+    $count = count($parts);
+    if ($count <= 2) {
+        return $host;
+    }
+    
+    $doubleTlds = [
+        'co.uk', 'com.au', 'co.in', 'net.uk', 'org.uk', 'net.au', 'gov.in', 'co.nz', 
+        'co.za', 'com.br', 'com.sg', 'com.my', 'com.tw', 'com.hk', 'com.tr', 'com.mx', 
+        'com.ar', 'com.co', 'com.pe', 'com.ve', 'com.ua', 'com.ro', 'com.gr', 'com.pt', 
+        'com.pl', 'org.cn', 'gov.cn', 'edu.cn', 'ac.uk', 'org.nz', 'net.nz', 'ac.nz', 'govt.nz'
+    ];
+    
+    $lastTwo = $parts[$count - 2] . '.' . $parts[$count - 1];
+    if (in_array($lastTwo, $doubleTlds) && $count >= 3) {
+        return $parts[$count - 3] . '.' . $lastTwo;
+    }
+    
+    return $parts[$count - 2] . '.' . $parts[$count - 1];
+}
+
+function generateInstallationId() {
+    return 'INSTALL-' . strtoupper(bin2hex(random_bytes(16)));
 }
