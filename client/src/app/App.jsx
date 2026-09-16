@@ -1,10 +1,11 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useCallback } from 'react';
 import '../assets/styles/App.css';
 
 // Layouts & Views
 import DashboardLayout from '../layouts/DashboardLayout';
 import Dashboard from '../modules/dashboard/views/Dashboard';
 import TemplateDetailView from '../modules/templates/views/TemplateDetailView';
+import LandingView from '../modules/landing/views/LandingView';
 
 // Modals
 import UploadModal from '../modules/templates/modals/UploadModal';
@@ -31,7 +32,7 @@ export default function App() {
   const [confirmTarget, setConfirmTarget] = useState(null);
   const [selectedCategory, setSelectedCategory] = useState('All');
   const [checkoutTarget, setCheckoutTarget] = useState(null);
-  const [activeView, setActiveView] = useState('projects'); // 'projects', 'users', 'categories', or 'guide'
+  const [activeView, setActiveView] = useState('landing'); // 'landing', 'projects', 'users', 'categories', or 'guide'
   const [openSettingsCardIds, setOpenSettingsCardIds] = useState({});
   const [isSidebarCollapsed, setIsSidebarCollapsed] = useState(false);
   const [users, setUsers] = useState([]);
@@ -43,6 +44,17 @@ export default function App() {
     setToasts(prev => [...prev, { id, msg }]);
     setTimeout(() => setToasts(prev => prev.filter(t => t.id !== id)), 3500);
   };
+
+  // Synchronized view changer that updates browser history for Back/Forward navigation
+  const changeView = useCallback((newView, pushHistory = true) => {
+    setActiveView(newView);
+    if (pushHistory) {
+      const targetHash = newView === 'landing' ? '#landing' : `#${newView}`;
+      if (window.location.hash !== targetHash) {
+        window.history.pushState({ view: newView }, '', targetHash);
+      }
+    }
+  }, []);
 
   useEffect(() => {
     if (isLight) {
@@ -56,30 +68,37 @@ export default function App() {
     setIsLight(!isLight);
   };
 
-  // Precision Router Watcher: Safely parses the path tail and hash to trigger login
+  // Listen to browser Back/Forward popstate & hashchange navigation events
   useEffect(() => {
-    const checkRoute = () => {
-      const hash = window.location.hash;
-      const search = window.location.search;
+    const handlePopState = () => {
+      const hashRaw = window.location.hash.replace('#', '').toLowerCase();
+      const validViews = ['landing', 'projects', 'users', 'categories', 'guide', 'payments'];
 
-      const pathSegments = window.location.pathname.replace(/\/$/, '').split('/');
-      const finalSegment = pathSegments[pathSegments.length - 1] || '';
-
-      if (finalSegment.toLowerCase() === 'login' || hash === '#login' || search.includes('login=')) {
-        if (isAuth) {
-          if (hash === '#login' || search.includes('login=')) {
-            window.history.replaceState(null, '', window.location.pathname);
-          }
-          setShowLogin(false);
-        } else {
-          window.location.href = './login.html';
-        }
+      if (validViews.includes(hashRaw)) {
+        setActiveView(hashRaw);
+      } else if (!hashRaw || hashRaw === 'top') {
+        setActiveView('landing');
       }
     };
 
-    checkRoute();
-    window.addEventListener('hashchange', checkRoute);
-    return () => window.removeEventListener('hashchange', checkRoute);
+    // Parse initial URL hash on page load
+    const initialHash = window.location.hash.replace('#', '').toLowerCase();
+    const validViews = ['landing', 'projects', 'users', 'categories', 'guide', 'payments'];
+    if (validViews.includes(initialHash)) {
+      setActiveView(initialHash);
+    } else if (initialHash === 'login') {
+      if (!isAuth) window.location.href = './login.html';
+    } else {
+      window.history.replaceState({ view: 'landing' }, '', '#landing');
+    }
+
+    window.addEventListener('popstate', handlePopState);
+    window.addEventListener('hashchange', handlePopState);
+
+    return () => {
+      window.removeEventListener('popstate', handlePopState);
+      window.removeEventListener('hashchange', handlePopState);
+    };
   }, [isAuth]);
 
   // Clean details view selection whenever navigation view segment switches
@@ -87,12 +106,12 @@ export default function App() {
     setSelectedProjectDetail(null);
   }, [activeView]);
 
-  // If user is not authenticated, restrict activeView to projects or guide
+  // If user is not authenticated, restrict activeView to landing, projects or guide
   useEffect(() => {
-    if (!isAuth && activeView !== 'projects' && activeView !== 'guide') {
-      setActiveView('projects');
+    if (!isAuth && activeView !== 'landing' && activeView !== 'projects' && activeView !== 'guide') {
+      changeView('landing');
     }
-  }, [isAuth, activeView]);
+  }, [isAuth, activeView, changeView]);
 
   const fetchDbCategories = async () => {
     try {
@@ -155,7 +174,7 @@ export default function App() {
 
   useEffect(() => {
     fetchDbCategories();
-    if (activeView === 'projects') fetchProjects();
+    fetchProjects();
     if (isAuth && activeView === 'users') fetchUsers();
   }, [isAuth, activeView]);
 
@@ -186,7 +205,7 @@ export default function App() {
     }
     localStorage.removeItem('dash_auth');
     setIsAuth(false);
-    setActiveView('projects');
+    changeView('landing');
     window.location.href = './index.html';
   };
 
@@ -248,12 +267,17 @@ export default function App() {
   const getFilteredProjects = () => {
     return projects.filter(p => {
       if (selectedCategory === 'All') return true;
-      if (!p.category) return false;
-      const matchedCat = dbCategories.find(c => c.name === selectedCategory);
-      if (!matchedCat) return false;
-      const catIdStr = String(matchedCat.id);
+      const isGeneral = selectedCategory.toLowerCase() === 'general';
+      if (!p.category || p.category.trim() === '') return isGeneral;
+      
+      const matchedCat = dbCategories.find(c => c.name.toLowerCase() === selectedCategory.toLowerCase());
+      const catIdStr = matchedCat ? String(matchedCat.id) : '';
       const cats = p.category.split(',').map(c => c.trim());
-      return cats.includes(catIdStr);
+
+      if (catIdStr && cats.includes(catIdStr)) return true;
+      if (isGeneral && cats.some(c => c.toLowerCase() === 'general' || c === '1')) return true;
+
+      return false;
     });
   };
 
@@ -263,6 +287,8 @@ export default function App() {
         <TemplateDetailView
           project={selectedProjectDetail}
           isAuth={isAuth}
+          isLight={isLight}
+          toggleTheme={toggleTheme}
           onBack={() => setSelectedProjectDetail(null)}
           apiUrl={API_URL}
           showToast={showToast}
@@ -296,12 +322,37 @@ export default function App() {
     );
   }
 
+  if (activeView === 'landing') {
+    return (
+      <>
+        <LandingView
+          onExploreTemplates={() => {
+            changeView('projects');
+            window.scrollTo({ top: 0, behavior: 'smooth' });
+          }}
+          isAuth={isAuth}
+          projects={projects}
+        />
+        <CheckoutModal
+          checkoutTarget={checkoutTarget}
+          onClose={() => setCheckoutTarget(null)}
+          apiUrl={API_URL}
+          showToast={showToast}
+          onSuccess={fetchProjects}
+        />
+        <div className="toast-bin">
+          {toasts.map(t => <div key={t.id} className="toast-item">{t.msg}</div>)}
+        </div>
+      </>
+    );
+  }
+
   return (
     <DashboardLayout
       isSidebarCollapsed={isSidebarCollapsed}
       setIsSidebarCollapsed={setIsSidebarCollapsed}
       activeView={activeView}
-      setActiveView={setActiveView}
+      setActiveView={changeView}
       isAuth={isAuth}
       isLight={isLight}
       toggleTheme={toggleTheme}
@@ -313,7 +364,7 @@ export default function App() {
     >
       <Dashboard
         activeView={activeView}
-        setActiveView={setActiveView}
+        setActiveView={changeView}
         projects={projects}
         loading={loading}
         isAuth={isAuth}

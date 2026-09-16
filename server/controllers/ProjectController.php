@@ -169,7 +169,9 @@ class ProjectController {
 
     public function deleteProject($id) {
         global $rootDir;
+        $id = rawurldecode($id);
         if ($id === 'dashboard') { return; }
+
         $targetDir = $rootDir . DIRECTORY_SEPARATOR . $id;
         if (is_dir($targetDir)) rrmdir($targetDir);
         
@@ -180,6 +182,16 @@ class ProjectController {
         // Robustly remove all uploaded screenshots folders of its related images
         $screenshotsDir = __DIR__ . '/../public/uploads/screenshots/' . $id;
         if (is_dir($screenshotsDir)) rrmdir($screenshotsDir);
+
+        // Fallback for sanitized variant if folder was created with clean name
+        $sanitizedId = preg_replace('/[^A-Za-z0-9_-]/', '_', $id);
+        if ($sanitizedId !== $id) {
+            $sanitizedTarget = $rootDir . DIRECTORY_SEPARATOR . $sanitizedId;
+            if (is_dir($sanitizedTarget)) rrmdir($sanitizedTarget);
+            $sanitizedBackup = __DIR__ . '/../data/zips/' . $sanitizedId . '.zip';
+            if (file_exists($sanitizedBackup)) @unlink($sanitizedBackup);
+            $this->template->delete($sanitizedId);
+        }
         
         $this->template->delete($id);
         jsonResponse(["status" => "success", "message" => "Purged successfully."]);
@@ -238,7 +250,23 @@ class ProjectController {
             $zip->close();
       
             $items = array_values(array_diff(scandir($tempBase), array('.', '..')));
-            $actualName = pathinfo($_FILES['zipFile']['name'], PATHINFO_FILENAME);
+            $rawZipName = pathinfo($_FILES['zipFile']['name'], PATHINFO_FILENAME);
+            
+            // Strictly sanitize project ID to remove spaces & special characters for clean folder naming & URL routing
+            $actualName = preg_replace('/[^A-Za-z0-9_-]/', '_', $rawZipName);
+            $actualName = trim(preg_replace('/_+/', '_', $actualName), '_');
+
+            if (empty($actualName)) {
+                @rrmdir($tempBase);
+                jsonResponse(["status" => "error", "message" => "ZIP filename must contain valid letters or numbers."], 400);
+                return;
+            }
+
+            // If user did not provide a display name, fallback to a clean readable name from the zip
+            if (empty($providedName) || $providedName === 'Unknown') {
+                $providedName = trim(str_replace(['_', '-'], ' ', $rawZipName));
+            }
+
             $sourcePath = "";
       
             if (count($items) === 1 && is_dir($tempBase . DIRECTORY_SEPARATOR . $items[0])) {

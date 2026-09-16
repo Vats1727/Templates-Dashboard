@@ -70,8 +70,28 @@ export default function UploadModal({
             value={selectedUploadCategories.length > 0 ? selectedUploadCategories.join(', ') : fallbackId}
           />
         </div>
-        <div className="input-wrap" style={{ marginBottom: 30 }}>
-          <input type="file" name="zipFile" accept=".zip" className="input-field" style={{ padding: '10px' }} required />
+        <div className="input-wrap" style={{ marginBottom: 20 }}>
+          <input
+            type="file"
+            name="zipFile"
+            accept=".zip"
+            className="input-field"
+            style={{ padding: '10px' }}
+            required
+            onChange={(e) => {
+              const file = e.target.files[0];
+              if (file && /\s/.test(file.name)) {
+                setZipNotice(`Notice: '${file.name}' has spaces. It will be cleanly formatted to '${file.name.replace(/\s+/g, '_')}' for deployment.`);
+              } else {
+                setZipNotice('');
+              }
+            }}
+          />
+          {zipNotice && (
+            <span style={{ fontSize: '0.78rem', color: 'var(--accent)', marginTop: 6, display: 'block', fontWeight: 500 }}>
+              {zipNotice}
+            </span>
+          )}
         </div>
 
         <div style={{ display: 'flex', gap: 10 }}>

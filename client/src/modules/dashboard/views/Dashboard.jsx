@@ -69,6 +69,7 @@ export default function Dashboard({
           apiUrl={API_URL}
           showToast={showToast}
           isAuth={isAuth}
+          projects={projects}
         />
       );
     case 'guide':

@@ -2,14 +2,15 @@ import React, { useState, useEffect, useRef } from 'react';
 import { Search, ChevronDown } from 'lucide-react';
 import ProjectCard from '../components/ProjectCard';
 import EmptyState from '../../../shared/components/EmptyState/EmptyState';
+import { getCategoryCount } from '../../../shared/utils/helpers';
 
 export default function TemplateList({
-  projects,
+  projects = [],
   loading,
   isAuth,
   selectedCategory,
   setSelectedCategory,
-  dbCategories,
+  dbCategories = [],
   openSettingsCardIds,
   setOpenSettingsCardIds,
   handleProjectUpdate,
@@ -57,9 +58,18 @@ export default function TemplateList({
     );
   });
 
+  // Prepare full category options array ensuring 'General' is present
+  const catNames = (dbCategories || []).map(c => c.name);
+  if (!catNames.some(n => n.toLowerCase() === 'general')) {
+    catNames.unshift('General');
+  }
+  const dropdownCategories = ['All', ...catNames];
+
+  const currentCount = getCategoryCount(selectedCategory, projects, dbCategories);
+
   return (
     <div>
-      {/* Search & Filter Toolbar Row */}
+      {/* Search Bar on Left Corner & Category Dropdown on Right Corner */}
       <div style={{
         display: 'flex',
         gap: '16px',
@@ -69,13 +79,13 @@ export default function TemplateList({
         width: '100%',
         marginBottom: '28px'
       }}>
-        {/* Search Input */}
+        {/* Search Input (Top Left) */}
         <div className="input-wrap" style={{
           position: 'relative',
           display: 'flex',
           alignItems: 'center',
           flex: '1',
-          maxWidth: '500px',
+          maxWidth: '480px',
           minWidth: '280px',
           margin: 0
         }}>
@@ -90,8 +100,8 @@ export default function TemplateList({
           />
         </div>
 
-        {/* Custom Category Dropdown Selector */}
-        <div ref={dropdownRef} style={{ position: 'relative', minWidth: '180px' }}>
+        {/* Custom Category Dropdown Selector (Top Right) */}
+        <div ref={dropdownRef} style={{ position: 'relative', minWidth: '200px' }}>
           <button
             type="button"
             onClick={() => setIsDropdownOpen(!isDropdownOpen)}
@@ -99,7 +109,7 @@ export default function TemplateList({
             style={{
               margin: 0,
               width: '100%',
-              padding: '12px 36px 12px 16px',
+              padding: '10px 16px',
               cursor: 'pointer',
               fontWeight: '600',
               color: 'var(--text)',
@@ -115,13 +125,28 @@ export default function TemplateList({
               boxSizing: 'border-box'
             }}
           >
-            <span>{selectedCategory === 'All' ? 'All Categories' : selectedCategory}</span>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '8px', overflow: 'hidden' }}>
+              <span style={{ textOverflow: 'ellipsis', overflow: 'hidden', whiteSpace: 'nowrap' }}>
+                {selectedCategory === 'All' ? 'All Categories' : selectedCategory}
+              </span>
+              <span style={{
+                background: 'var(--accent)',
+                color: '#ffffff',
+                borderRadius: '10px',
+                padding: '1px 7px',
+                fontSize: '0.75rem',
+                fontWeight: '700'
+              }}>
+                {currentCount}
+              </span>
+            </div>
             <ChevronDown 
               size={16} 
               style={{ 
                 color: 'var(--text-muted)', 
                 transition: 'transform 0.2s',
-                transform: isDropdownOpen ? 'rotate(180deg)' : 'none'
+                transform: isDropdownOpen ? 'rotate(180deg)' : 'none',
+                minWidth: '16px'
               }} 
             />
           </button>
@@ -133,8 +158,9 @@ export default function TemplateList({
               style={{
                 position: 'absolute',
                 top: 'calc(100% + 8px)',
-                left: 0,
+                right: 0,
                 width: '100%',
+                minWidth: '220px',
                 background: 'var(--surface-solid)',
                 border: '1px solid var(--border)',
                 borderRadius: '16px',
@@ -145,14 +171,15 @@ export default function TemplateList({
                 display: 'flex',
                 flexDirection: 'column',
                 gap: '2px',
-                maxHeight: '210px',
+                maxHeight: '230px',
                 overflowY: 'auto',
                 animation: 'fadeIn 0.15s ease-out'
               }}
             >
-              {['All', ...dbCategories.filter(c => c.name !== 'General').map(c => c.name)].map(catName => {
+              {dropdownCategories.map(catName => {
                 const label = catName === 'All' ? 'All Categories' : catName;
                 const isSelected = selectedCategory === catName;
+                const count = getCategoryCount(catName, projects, dbCategories);
                 return (
                   <button
                     key={catName}
@@ -173,11 +200,24 @@ export default function TemplateList({
                       fontSize: '0.85rem',
                       cursor: 'pointer',
                       transition: 'all 0.2s ease',
-                      boxSizing: 'border-box'
+                      boxSizing: 'border-box',
+                      display: 'flex',
+                      alignItems: 'center',
+                      justifyContent: 'space-between'
                     }}
                     className="dropdown-item-hover"
                   >
-                    {label}
+                    <span>{label}</span>
+                    <span style={{
+                      background: isSelected ? 'var(--accent)' : 'var(--input-bg)',
+                      color: isSelected ? '#ffffff' : 'var(--text-muted)',
+                      borderRadius: '10px',
+                      padding: '2px 8px',
+                      fontSize: '0.75rem',
+                      fontWeight: '700'
+                    }}>
+                      {count}
+                    </span>
                   </button>
                 );
               })}

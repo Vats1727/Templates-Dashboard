@@ -1,30 +1,46 @@
 :root {
-  /* Dark Theme (Default) */
-  --bg-page: radial-gradient(circle at 50% 0%, #0c1222 0%, #060913 100%);
-  --surface: rgba(255, 255, 255, 0.03);
-  --surface-solid: #0e1626;
-  --border: rgba(255, 255, 255, 0.08);
-  --text: #f9fafb;
-  --text-muted: #9ca3af;
-  --accent: #06b6d4;
-  --accent-gradient: linear-gradient(135deg, #6366f1 0%, #06b6d4 100%);
-  --shadow: rgba(0,0,0,0.5);
-  --card-hover: rgba(255, 255, 255, 0.06);
-  --input-bg: rgba(0, 0, 0, 0.2);
+  /* Default Primary Theme - Modern High-Contrast Light Base */
+  --bg-page: radial-gradient(ellipse 1200px 800px at 50% -10%, #F1F5F9 0%, #F8FAFC 100%);
+  --surface: rgba(255, 255, 255, 0.95);
+  --surface-solid: #ffffff;
+  --border: rgba(15, 23, 42, 0.12);
+  --text: #0f172a;
+  --text-muted: #475569;
+  --accent: #2f6fed;
+  --accent-gradient: linear-gradient(135deg, #2f6fed 0%, #1e4fd6 100%);
+  --shadow: rgba(15, 23, 42, 0.08);
+  --card-hover: #ffffff;
+  --input-bg: #f1f5f9;
 }
 
 body.light-theme {
-  /* Light Theme Overrides */
-  --bg-page: radial-gradient(circle at 50% 0%, #f0f6fc 0%, #dbe8f4 100%);
-  --surface: rgba(255, 255, 255, 0.7);
+  /* Light Theme Specific Variables */
+  --bg-page: radial-gradient(ellipse 1200px 800px at 50% -10%, #F1F5F9 0%, #F8FAFC 100%);
+  --surface: rgba(255, 255, 255, 0.95);
   --surface-solid: #ffffff;
-  --border: rgba(0, 0, 0, 0.08);
-  --text: #1e293b;
-  --text-muted: #64748b;
-  --accent: #0284c7;
-  --shadow: rgba(148, 163, 184, 0.3);
-  --card-hover: rgba(255, 255, 255, 0.9);
-  --input-bg: #e1eaf4;
+  --border: rgba(15, 23, 42, 0.12);
+  --text: #0f172a;
+  --text-muted: #475569;
+  --accent: #2f6fed;
+  --accent-gradient: linear-gradient(135deg, #2f6fed 0%, #1e4fd6 100%);
+  --shadow: rgba(15, 23, 42, 0.08);
+  --card-hover: #ffffff;
+  --input-bg: #f1f5f9;
+}
+
+body:not(.light-theme) {
+  /* Dark Theme Overrides */
+  --bg-page: radial-gradient(ellipse 1200px 800px at 50% -10%, #0B1220 0%, #060913 100%);
+  --surface: rgba(255, 255, 255, 0.04);
+  --surface-solid: #111C30;
+  --border: rgba(255, 255, 255, 0.10);
+  --text: #ffffff;
+  --text-muted: #94a3b8;
+  --accent: #22d3ee;
+  --accent-gradient: linear-gradient(135deg, #2f6fed 0%, #22d3ee 100%);
+  --shadow: rgba(0, 0, 0, 0.55);
+  --card-hover: rgba(255, 255, 255, 0.07);
+  --input-bg: #16233b;
 }
 
 * {
@@ -215,8 +231,9 @@ body.light-theme .bg-glow {
 .icon-circle img {
   width: 100%;
   height: 100%;
-  object-fit: contain;
-  padding: 4px;
+  object-fit: cover;
+  border-radius: 50%;
+  padding: 0;
 }
 
 .icon-fallback {
@@ -659,17 +676,18 @@ tr:hover td {
 
 .dashboard-main {
   flex: 1;
-  padding: 40px;
+  padding: 0;
   overflow-x: hidden;
   background: transparent;
+  display: flex;
+  flex-direction: column;
 }
 
-/* Overriding existing container to utilize full main-area flex */
 .dashboard-main .container {
   width: 100%;
   max-width: 100%;
   margin: 0;
-  padding: 0;
+  padding: 32px 40px;
 }
 
 .topbar {
@@ -677,7 +695,19 @@ tr:hover td {
   justify-content: space-between;
   align-items: center;
   gap: 16px;
-  margin-bottom: 32px;
+  margin-bottom: 0;
+  padding: 18px 40px;
+  background: #0B1220;
+  border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+  border-radius: 0;
+  box-shadow: 0 4px 20px rgba(0, 0, 0, 0.25);
+  backdrop-filter: blur(14px);
+  -webkit-backdrop-filter: blur(14px);
+  color: #ffffff;
+  width: 100%;
+  position: sticky;
+  top: 0;
+  z-index: 90;
 }
 
 /* 🎨 THEME-TOGGLED GLOBAL FOOTER LOGO DISPLAY STYLES */

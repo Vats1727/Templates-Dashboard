@@ -32,7 +32,7 @@ export default function DashboardLayout({
           setShowLogin={setShowLogin}
         />
 
-        <main className="dashboard-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: '40px 40px 0 40px' }}>
+        <main className="dashboard-main" style={{ flex: 1, display: 'flex', flexDirection: 'column', padding: 0 }}>
           <Topbar
             isLight={isLight}
             toggleTheme={toggleTheme}
@@ -43,11 +43,11 @@ export default function DashboardLayout({
             openUserModal={openUserModal}
           />
 
-          <div className="container" style={{ flex: 1 }}>
+          <div className="container" style={{ flex: 1, padding: '32px 40px' }}>
             {children}
           </div>
 
-          <Footer isAuth={isAuth} />
+          <Footer isAuth={isAuth} setActiveView={setActiveView} />
         </main>
       </div>
 

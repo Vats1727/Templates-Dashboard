@@ -1,7 +1,8 @@
 import React, { useState, useEffect } from 'react';
-import { Tag, Plus, Edit2, Trash2, RefreshCw } from 'lucide-react';
+import { Tag, Plus, Edit2, Trash2, RefreshCw, Layers, FolderCheck } from 'lucide-react';
+import { getCategoryCount } from '../../../shared/utils/helpers';
 
-export default function CategoriesView({ apiUrl, showToast, isAuth }) {
+export default function CategoriesView({ apiUrl, showToast, isAuth, projects = [] }) {
   const [categories, setCategories] = useState([]);
   const [loading, setLoading] = useState(false);
   const [isModalOpen, setIsModalOpen] = useState(false);
@@ -89,8 +90,43 @@ export default function CategoriesView({ apiUrl, showToast, isAuth }) {
     }
   };
 
+  const generalCount = getCategoryCount('General', projects, categories);
+
   return (
     <div className="table-view" style={{ animation: 'zoomIn 0.3s ease' }}>
+      {/* Category Overview Stats Cards */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '16px', marginBottom: '28px' }}>
+        <div style={{ padding: '20px', borderRadius: '16px', background: 'var(--surface-solid)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(99, 102, 241, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#6366f1' }}>
+            <Tag size={22} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '500' }}>System Categories</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: '700', color: 'var(--text)' }}>{categories.length}</div>
+          </div>
+        </div>
+
+        <div style={{ padding: '20px', borderRadius: '16px', background: 'var(--surface-solid)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(6, 182, 212, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: 'var(--accent)' }}>
+            <Layers size={22} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '500' }}>Total Deployed Templates</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: '700', color: 'var(--text)' }}>{projects.length}</div>
+          </div>
+        </div>
+
+        <div style={{ padding: '20px', borderRadius: '16px', background: 'var(--surface-solid)', border: '1px solid var(--border)', display: 'flex', alignItems: 'center', gap: '16px' }}>
+          <div style={{ width: '44px', height: '44px', borderRadius: '12px', background: 'rgba(16, 185, 129, 0.1)', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#10b981' }}>
+            <FolderCheck size={22} />
+          </div>
+          <div>
+            <div style={{ fontSize: '0.8rem', color: 'var(--text-muted)', fontWeight: '500' }}>General Category Count</div>
+            <div style={{ fontSize: '1.4rem', fontWeight: '700', color: 'var(--text)' }}>{generalCount}</div>
+          </div>
+        </div>
+      </div>
+
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
         <h2 style={{ fontSize: '1.4rem', margin: 0, display: 'flex', alignItems: 'center', gap: '8px' }}>
           <Tag size={22} className="text-accent" /> Dynamic System Categories
@@ -113,49 +149,69 @@ export default function CategoriesView({ apiUrl, showToast, isAuth }) {
               <th style={{ width: '80px' }}>Sr. No</th>
               <th>Category Name</th>
               <th>Access ID</th>
+              <th>Deployed Templates</th>
               <th>Actions</th>
             </tr>
           </thead>
           <tbody>
             {loading && (
               <tr>
-                <td colSpan="4" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
+                <td colSpan="5" style={{ textAlign: 'center', padding: '40px', color: 'var(--text-muted)' }}>
                   <RefreshCw className="spin" size={24} style={{ display: 'inline-block', marginRight: '8px' }} /> Loading categories...
                 </td>
               </tr>
             )}
             {!loading && categories.length === 0 && (
               <tr>
-                <td colSpan="4" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
+                <td colSpan="5" style={{ textAlign: 'center', color: 'var(--text-muted)', padding: '40px' }}>
                   No dynamic categories discovered.
                 </td>
               </tr>
             )}
-            {!loading && categories.map((cat, index) => (
-              <tr key={cat.id}>
-                <td style={{ color: 'var(--text-muted)' }}>{index + 1}.</td>
-                <td style={{ fontWeight: '500' }}>{cat.name}</td>
-                <td style={{ fontFamily: 'monospace', color: 'var(--accent)', fontSize: '0.85rem' }}>{cat.id}</td>
-                <td>
-                  <button
-                    className="action-pill"
-                    style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                    onClick={() => openModal(cat)}
-                  >
-                    <Edit2 size={14} /> Edit
-                  </button>
-                  {cat.name.toLowerCase() !== 'general' && (
+            {!loading && categories.map((cat, index) => {
+              const count = getCategoryCount(cat.name, projects, categories);
+              return (
+                <tr key={cat.id}>
+                  <td style={{ color: 'var(--text-muted)' }}>{index + 1}.</td>
+                  <td style={{ fontWeight: '600' }}>{cat.name}</td>
+                  <td style={{ fontFamily: 'monospace', color: 'var(--accent)', fontSize: '0.85rem' }}>{cat.id}</td>
+                  <td>
+                    <span style={{
+                      background: count > 0 ? 'rgba(6, 182, 212, 0.1)' : 'var(--surface)',
+                      color: count > 0 ? 'var(--accent)' : 'var(--text-muted)',
+                      border: count > 0 ? '1px solid rgba(6, 182, 212, 0.2)' : '1px solid var(--border)',
+                      padding: '4px 10px',
+                      borderRadius: '12px',
+                      fontSize: '0.8rem',
+                      fontWeight: '600',
+                      display: 'inline-flex',
+                      alignItems: 'center',
+                      gap: '4px'
+                    }}>
+                      {count} {count === 1 ? 'Template' : 'Templates'}
+                    </span>
+                  </td>
+                  <td>
                     <button
-                      className="action-pill danger"
+                      className="action-pill"
                       style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
-                      onClick={() => deleteCategory(cat)}
+                      onClick={() => openModal(cat)}
                     >
-                      <Trash2 size={14} /> Delete
+                      <Edit2 size={14} /> Edit
                     </button>
-                  )}
-                </td>
-              </tr>
-            ))}
+                    {cat.name.toLowerCase() !== 'general' && (
+                      <button
+                        className="action-pill danger"
+                        style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}
+                        onClick={() => deleteCategory(cat)}
+                      >
+                        <Trash2 size={14} /> Delete
+                      </button>
+                    )}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>

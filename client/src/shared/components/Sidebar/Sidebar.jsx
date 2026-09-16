@@ -1,5 +1,5 @@
 import React from 'react';
-import { ChevronRight, ChevronLeft, LayoutDashboard, BookOpen, Users, LogOut, Lock, Tag, CreditCard } from 'lucide-react';
+import { ChevronRight, ChevronLeft, LayoutDashboard, BookOpen, Users, LogOut, Lock, Tag, CreditCard, Home } from 'lucide-react';
 
 export default function Sidebar({
   isSidebarCollapsed,
@@ -16,7 +16,7 @@ export default function Sidebar({
   return (
     <aside className={`sidebar ${isSidebarCollapsed ? 'collapsed' : ''}`}>
       <div className="sidebar-header">
-        <div className="sidebar-logo">
+        <div className="sidebar-logo" onClick={() => setActiveView('landing')} style={{ cursor: 'pointer' }} title="Go to Landing Page">
           <img
             src={isLight ? "./Black_Text_logo.png" : "./White_Text_logo.png"}
             alt="Logo"
@@ -30,6 +30,15 @@ export default function Sidebar({
       </div>
 
       <nav className="sidebar-nav">
+        <div
+          className={`nav-item ${activeView === 'landing' ? 'active' : ''}`}
+          onClick={() => setActiveView('landing')}
+          title="Home Landing Page"
+        >
+          <Home size={20} />
+          <span className="nav-label">Home</span>
+        </div>
+
         <div
           className={`nav-item ${activeView === 'projects' ? 'active' : ''}`}
           onClick={() => setActiveView('projects')}

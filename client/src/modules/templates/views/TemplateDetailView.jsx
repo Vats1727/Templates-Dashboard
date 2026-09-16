@@ -1,13 +1,15 @@
 import React, { useState, useEffect } from 'react';
 import { 
   ChevronLeft, Plus, Trash2, Edit2, Globe, Key, Package, CheckCircle2, Image, Save, ArrowLeft, ArrowRight, X, Eye, Settings, Sparkles, MoveRight, ZoomIn,
-  Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight, Undo, Redo, Palette, Eraser
+  Bold, Italic, Underline, List, ListOrdered, AlignLeft, AlignCenter, AlignRight, Undo, Redo, Palette, Eraser, Sun, Moon
 } from 'lucide-react';
 import Footer from '../../../shared/components/Footer/Footer';
 
 export default function TemplateDetailView({
   project,
   isAuth,
+  isLight,
+  toggleTheme,
   onBack,
   apiUrl,
   showToast,
@@ -302,14 +304,18 @@ export default function TemplateDetailView({
       {/* Dynamic Inline CSS Style Overrides */}
       <style>{`
         .lux-showcase-view {
-          --lux-bg: #fcfbfa;
-          --lux-text: #171614;
-          --lux-muted: #736e67;
-          --lux-gold: var(--accent, #06b6d4);
-          --lux-border: rgba(23, 22, 20, 0.07);
-          --lux-shadow: 0 20px 40px rgba(0, 0, 0, 0.04);
+          --lux-bg-page: radial-gradient(ellipse 1200px 800px at 50% -10%, #0B1220 0%, #060913 100%);
+          --lux-header-bg: rgba(11, 18, 32, 0.92);
+          --lux-card-bg: #111C30;
+          --lux-subcard-bg: #16233b;
+          --lux-text: #ffffff;
+          --lux-muted: #94a3b8;
+          --lux-gold: var(--accent, #22d3ee);
+          --lux-border: rgba(255, 255, 255, 0.10);
+          --lux-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
+          --lux-section-bg: rgba(17, 28, 48, 0.5);
           
-          background: var(--lux-bg);
+          background: var(--lux-bg-page);
           color: var(--lux-text);
           position: fixed; /* Overrides the dashboard layout, sidebar, and headers completely */
           inset: 0;
@@ -317,8 +323,23 @@ export default function TemplateDetailView({
           overflow-y: auto;
           overflow-x: hidden;
           padding: 0;
-          font-family: 'Didact Gothic', sans-serif;
+          font-family: 'Inter', system-ui, -apple-system, sans-serif;
+          transition: background 0.3s ease, color 0.3s ease;
         }
+
+        body.light-theme .lux-showcase-view {
+          --lux-bg-page: radial-gradient(ellipse 1200px 800px at 50% -10%, #F1F5F9 0%, #F8FAFC 100%);
+          --lux-header-bg: #0B1220;
+          --lux-card-bg: #ffffff;
+          --lux-subcard-bg: #f8fafc;
+          --lux-text: #0f172a;
+          --lux-muted: #475569;
+          --lux-gold: #2f6fed;
+          --lux-border: rgba(15, 23, 42, 0.12);
+          --lux-shadow: 0 10px 30px rgba(15, 23, 42, 0.08);
+          --lux-section-bg: rgba(255, 255, 255, 0.95);
+        }
+
         .lux-showcase-view .container {
           max-width: 95% !important;
           width: 95% !important;
@@ -331,21 +352,45 @@ export default function TemplateDetailView({
           justify-content: space-between;
           align-items: center;
           padding: 20px 40px;
-          border-bottom: 1px solid var(--lux-border);
-          background: var(--lux-bg);
+          border-bottom: 1px solid rgba(255, 255, 255, 0.12);
+          background: #0B1220;
+          color: #ffffff;
+          backdrop-filter: blur(14px);
+          -webkit-backdrop-filter: blur(14px);
           z-index: 100;
           position: sticky;
           top: 0;
+          transition: background 0.3s ease, border-color 0.3s ease;
+        }
+
+        .lux-header-bar .theme-toggle {
+          background: rgba(255, 255, 255, 0.12) !important;
+          border: 1px solid rgba(255, 255, 255, 0.25) !important;
+          color: #ffffff !important;
+          padding: 8px 18px;
+          border-radius: 50px;
+          cursor: pointer;
+          display: flex;
+          align-items: center;
+          gap: 8px;
+          font-size: 0.85rem;
+          font-weight: 600;
+          transition: all 0.2s ease;
+        }
+
+        .lux-header-bar .theme-toggle:hover {
+          background: rgba(255, 255, 255, 0.22) !important;
+          border-color: rgba(255, 255, 255, 0.4) !important;
         }
 
         .lux-title-serif {
-          font-family: 'Playfair Display', serif;
+          font-family: 'Space Grotesk', system-ui, sans-serif;
           font-weight: 700;
           letter-spacing: -0.02em;
         }
 
         .lux-subtitle-italic {
-          font-family: 'Cormorant Garamond', serif;
+          font-family: 'Inter', system-ui, sans-serif;
           font-style: italic;
           color: var(--lux-gold);
         }
@@ -381,17 +426,18 @@ export default function TemplateDetailView({
 
         .lux-stacked-img-wrap {
           width: 100%;
-          border-radius: 12px;
+          border-radius: 16px;
           overflow: hidden;
           position: relative;
           border: 1px solid var(--lux-border);
-          box-shadow: 0 30px 60px rgba(23, 22, 20, 0.05);
+          box-shadow: var(--lux-shadow);
           transition: transform 0.6s cubic-bezier(0.16, 1, 0.3, 1), box-shadow 0.6s cubic-bezier(0.16, 1, 0.3, 1);
+          background: var(--lux-card-bg);
         }
 
         .lux-stacked-item:hover .lux-stacked-img-wrap {
           transform: scale(1.008);
-          box-shadow: 0 40px 80px rgba(23, 22, 20, 0.1);
+          box-shadow: 0 30px 60px rgba(0, 0, 0, 0.4);
         }
 
         .lux-stacked-img {
@@ -404,7 +450,7 @@ export default function TemplateDetailView({
         .lux-stacked-overlay {
           position: absolute;
           inset: 0;
-          background: rgba(23, 22, 20, 0.25);
+          background: rgba(6, 9, 19, 0.6);
           opacity: 0;
           transition: opacity 0.4s ease;
           display: flex;
@@ -419,10 +465,10 @@ export default function TemplateDetailView({
 
         /* Elegant buttons */
         .lux-btn-gold {
-          background: var(--lux-gold);
+          background: linear-gradient(135deg, #2f6fed 0%, var(--lux-gold) 100%);
           color: #ffffff !important;
           border: none;
-          padding: 12px 28px;
+          padding: 14px 30px;
           font-size: 0.9rem;
           font-weight: 600;
           border-radius: 50px;
@@ -433,19 +479,21 @@ export default function TemplateDetailView({
           gap: 8px;
           text-decoration: none;
           letter-spacing: 0.05em;
+          box-shadow: 0 8px 24px rgba(6, 182, 212, 0.25);
         }
         .lux-btn-gold:hover {
-          opacity: 0.9;
+          opacity: 0.92;
           transform: translateY(-2px);
-          box-shadow: 0 10px 20px rgba(6, 182, 212, 0.25);
+          box-shadow: 0 12px 28px rgba(6, 182, 212, 0.35);
         }
 
         .lux-btn-outline {
-          background: rgba(6, 182, 212, 0.08);
+          background: rgba(34, 211, 238, 0.06);
           color: var(--lux-gold) !important;
           border: 1px solid var(--lux-gold);
-          padding: 12px 28px;
+          padding: 14px 30px;
           font-size: 0.9rem;
+          font-weight: 600;
           border-radius: 50px;
           cursor: pointer;
           transition: all 0.3s ease;
@@ -456,20 +504,20 @@ export default function TemplateDetailView({
         }
         .lux-btn-outline:hover {
           background: var(--lux-gold);
-          color: #fff !important;
+          color: #ffffff !important;
         }
 
         /* Secondary inputs styles */
         .lux-spec-input {
           flex-grow: 1;
-          background: #fcfbfa;
+          background: var(--lux-subcard-bg);
           border: 1px solid var(--lux-border);
           padding: 10px 14px;
           border-radius: 8px;
           color: var(--lux-text);
           font-size: 0.85rem;
           outline: none;
-          transition: border-color 0.2s;
+          transition: border-color 0.2s, background 0.3s ease, color 0.3s ease;
         }
         .lux-spec-input:focus {
           border-color: var(--lux-gold);
@@ -480,8 +528,8 @@ export default function TemplateDetailView({
           border: 1px solid var(--lux-border);
           border-radius: 8px;
           overflow: hidden;
-          background: #ffffff;
-          box-shadow: 0 4px 12px rgba(0,0,0,0.02);
+          background: var(--lux-card-bg);
+          box-shadow: 0 4px 12px rgba(0,0,0,0.2);
           display: flex;
           flex-direction: column;
           margin-bottom: 8px;
@@ -491,7 +539,7 @@ export default function TemplateDetailView({
           flex-wrap: wrap;
           gap: 4px;
           padding: 8px;
-          background: #f8f7f5;
+          background: var(--lux-subcard-bg);
           border-bottom: 1px solid var(--lux-border);
           align-items: center;
         }
@@ -510,11 +558,11 @@ export default function TemplateDetailView({
           padding: 0;
         }
         .lux-toolbar-btn:hover {
-          background: rgba(6, 182, 212, 0.08);
-          color: var(--accent, #06b6d4);
+          background: rgba(34, 211, 238, 0.15);
+          color: var(--lux-gold);
         }
         .lux-toolbar-select {
-          background: transparent;
+          background: var(--lux-card-bg);
           border: 1px solid var(--lux-border);
           border-radius: 6px;
           padding: 4px 8px;
@@ -533,7 +581,7 @@ export default function TemplateDetailView({
           font-family: inherit;
           line-height: 1.6;
           color: var(--lux-text);
-          background: #ffffff;
+          background: var(--lux-card-bg);
           text-align: left;
         }
         .lux-editor-content:empty:before {
@@ -551,57 +599,55 @@ export default function TemplateDetailView({
         }
       `}</style>
 
-      {/* TOP HEADER NAVIGATION BAR (DEPLOY LOGO COMPLETELY REMOVED FROM ALL VIEWS) */}
+      {/* TOP HEADER NAVIGATION BAR */}
       <header className="lux-header-bar">
         <button
           onClick={onBack}
-          style={{ background: 'none', border: 'none', color: 'var(--lux-text)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', fontWeight: 600 }}
+          style={{ background: 'none', border: 'none', color: '#ffffff', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: 6, fontSize: '0.9rem', fontWeight: 600 }}
         >
           <ChevronLeft size={18} /> BACK TO ENGINE
         </button>
         
-        <div style={{ width: 100 }}></div>
-
-        {isAuth ? (
-          <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-            <button
-              onClick={() => setAdminMode(adminMode === 'preview' ? 'edit' : 'preview')}
-              style={{
-                background: 'none',
-                border: '1px solid var(--lux-text)',
-                borderRadius: '50px',
-                padding: '8px 20px',
-                fontSize: '0.75rem',
-                cursor: 'pointer',
-                display: 'flex',
-                alignItems: 'center',
-                gap: 6,
-                fontWeight: 600,
-                color: 'var(--lux-text)'
-              }}
-            >
-              <Settings size={13} />
-              {adminMode === 'preview' ? 'ADMIN PANEL' : 'SHOWCASE MODE'}
-            </button>
-            <button
-              onClick={handleLogout}
-              style={{
-                background: 'none',
-                border: '1px solid #ef4444',
-                color: '#ef4444',
-                borderRadius: '50px',
-                padding: '8px 20px',
-                fontSize: '0.75rem',
-                cursor: 'pointer',
-                fontWeight: 600
-              }}
-            >
-              SIGN OUT
-            </button>
-          </div>
-        ) : (
-          <div style={{ width: 100 }}></div>
-        )}
+        <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+          {isAuth && (
+            <>
+              <button
+                onClick={() => setAdminMode(adminMode === 'preview' ? 'edit' : 'preview')}
+                style={{
+                  background: 'rgba(255, 255, 255, 0.1)',
+                  border: '1px solid rgba(255, 255, 255, 0.25)',
+                  borderRadius: '50px',
+                  padding: '8px 20px',
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                  display: 'flex',
+                  alignItems: 'center',
+                  gap: 6,
+                  fontWeight: 600,
+                  color: '#ffffff'
+                }}
+              >
+                <Settings size={13} />
+                {adminMode === 'preview' ? 'ADMIN PANEL' : 'SHOWCASE MODE'}
+              </button>
+              <button
+                onClick={handleLogout}
+                style={{
+                  background: 'none',
+                  border: '1px solid #ef4444',
+                  color: '#ef4444',
+                  borderRadius: '50px',
+                  padding: '8px 20px',
+                  fontSize: '0.75rem',
+                  cursor: 'pointer',
+                  fontWeight: 600
+                }}
+              >
+                SIGN OUT
+              </button>
+            </>
+          )}
+        </div>
       </header>
 
       {/* ADMIN CONTROL PANEL */}
@@ -611,9 +657,9 @@ export default function TemplateDetailView({
           <div className="dash-grid" style={{ gridTemplateColumns: '1fr 1fr', gap: '30px', alignItems: 'start' }}>
             
             {/* Description & Spec checklist Editor */}
-            <div className="p-card" style={{ background: '#fff', padding: '30px' }}>
+            <div className="p-card" style={{ background: '#111C30', border: '1px solid var(--lux-border)', padding: '30px' }}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '20px' }}>
-                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', margin: 0 }}>Template Descriptions & Specifications</h3>
+                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', margin: 0, color: '#ffffff' }}>Template Descriptions & Specifications</h3>
               </div>
 
               <form onSubmit={saveDetails} style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -660,7 +706,7 @@ export default function TemplateDetailView({
                   <label style={{ fontSize: '0.85rem', fontWeight: '600', color: 'var(--lux-muted)', display: 'block', marginBottom: 8 }}>Features Checklist highlights</label>
                   <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginBottom: 12 }}>
                     {features.map((feat, idx) => (
-                      <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#fcfbfa', padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--lux-border)' }}>
+                      <div key={idx} style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, background: '#16233b', padding: '6px 12px', borderRadius: '6px', border: '1px solid var(--lux-border)', color: '#ffffff' }}>
                         <span style={{ flexGrow: 1, fontSize: '0.85rem' }}>{feat}</span>
                         <button
                           type="button"
@@ -676,16 +722,16 @@ export default function TemplateDetailView({
                     <input
                       type="text"
                       className="input-field"
-                      placeholder="Add a new luxury highlight..."
+                      placeholder="Add a new highlight..."
                       value={newFeatureText}
                       onChange={e => setNewFeatureText(e.target.value)}
-                      style={{ margin: 0, background: '#fcfbfa' }}
+                      style={{ margin: 0, background: '#16233b', color: '#ffffff', border: '1px solid var(--lux-border)' }}
                     />
                     <button
                       type="button"
                       onClick={addFeature}
                       className="btn-primary"
-                      style={{ width: 'auto', height: '42px', padding: '0 16px', margin: 0, background: 'var(--lux-text)' }}
+                      style={{ width: 'auto', height: '42px', padding: '0 16px', margin: 0, background: 'var(--lux-gold)' }}
                     >
                       Add
                     </button>
@@ -702,12 +748,12 @@ export default function TemplateDetailView({
             <div style={{ display: 'flex', flexDirection: 'column', gap: '30px' }}>
               
               {/* PRIMARY COVER IMAGE UPLOADER */}
-              <div className="p-card" style={{ background: '#fff', padding: '30px' }}>
-                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', marginBottom: 20 }}>Primary Showcase Cover Image</h3>
+              <div className="p-card" style={{ background: '#111C30', border: '1px solid var(--lux-border)', padding: '30px' }}>
+                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', marginBottom: 20, color: '#ffffff' }}>Primary Showcase Cover Image</h3>
                 
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 20, alignItems: 'center' }}>
                   {p.previewImage ? (
-                    <div style={{ position: 'relative', width: '100%', maxWidth: '340px', height: '200px', borderRadius: '12px', border: '1px solid var(--lux-border)', overflow: 'visible', background: '#fcfbfa', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+                    <div style={{ position: 'relative', width: '100%', maxWidth: '340px', height: '200px', borderRadius: '12px', border: '1px solid var(--lux-border)', overflow: 'visible', background: '#16233b', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
                       <img src={getIconUrl(p.previewImage)} alt="Primary Cover" style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '12px' }} />
                       <button
                         type="button"
@@ -735,12 +781,12 @@ export default function TemplateDetailView({
                       </button>
                     </div>
                   ) : (
-                    <div style={{ width: '100%', maxWidth: '340px', height: '200px', borderRadius: '12px', border: '1px dashed var(--lux-border)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#fcfbfa', color: 'var(--lux-muted)', fontSize: '0.8rem', gap: 8 }}>
+                    <div style={{ width: '100%', maxWidth: '340px', height: '200px', borderRadius: '12px', border: '1px dashed var(--lux-border)', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', background: '#16233b', color: 'var(--lux-muted)', fontSize: '0.8rem', gap: 8 }}>
                       <span>No Cover Image Uploaded</span>
                     </div>
                   )}
 
-                  <div style={{ position: 'relative', width: '220px', height: '42px', border: '1px solid var(--lux-text)', borderRadius: '50px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: 'transparent' }}>
+                  <div style={{ position: 'relative', width: '220px', height: '42px', border: '1px solid var(--lux-gold)', borderRadius: '50px', display: 'flex', alignItems: 'center', justifyContent: 'center', cursor: 'pointer', background: 'transparent' }}>
                     <input
                       type="file"
                       accept="image/*"
@@ -748,7 +794,7 @@ export default function TemplateDetailView({
                       disabled={uploadingPreview}
                       style={{ position: 'absolute', inset: 0, opacity: 0, cursor: 'pointer' }}
                     />
-                    <span style={{ fontSize: '0.8rem', color: 'var(--lux-text)', fontWeight: 600 }}>
+                    <span style={{ fontSize: '0.8rem', color: 'var(--lux-gold)', fontWeight: 600 }}>
                       {uploadingPreview ? 'Uploading cover...' : 'Upload/Change Cover Image'}
                     </span>
                   </div>
@@ -756,12 +802,12 @@ export default function TemplateDetailView({
               </div>
 
               {/* DYNAMIC SCREENSHOTS & RICH DESCRIPTIONS MANAGER (TEXTAREA GRID) */}
-              <div className="p-card" style={{ background: '#fff', padding: '30px' }}>
-                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', marginBottom: 20 }}>Showcase Layout Screens</h3>
+              <div className="p-card" style={{ background: '#111C30', border: '1px solid var(--lux-border)', padding: '30px' }}>
+                <h3 className="lux-title-serif" style={{ fontSize: '1.2rem', marginBottom: 20, color: '#ffffff' }}>Showcase Layout Screens</h3>
 
                 <div style={{ marginBottom: 20 }}>
                   <label style={{ fontSize: '0.8rem', fontWeight: '600', color: 'var(--lux-muted)', display: 'block', marginBottom: 8 }}>Upload Template Screenshots</label>
-                  <div style={{ position: 'relative', width: '100%', height: '80px', border: '2px dashed var(--lux-border)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#fcfbfa', cursor: 'pointer' }}>
+                  <div style={{ position: 'relative', width: '100%', height: '80px', border: '2px dashed var(--lux-border)', borderRadius: '10px', display: 'flex', alignItems: 'center', justifyContent: 'center', background: '#16233b', cursor: 'pointer' }}>
                     <input
                       type="file"
                       accept="image/*"
@@ -791,7 +837,7 @@ export default function TemplateDetailView({
 
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 10, maxHeight: '500px', overflowY: 'auto', paddingRight: '4px' }}>
                       {screenshots.map((s, idx) => (
-                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#fcfbfa', padding: 8, borderRadius: 8, border: '1px solid var(--lux-border)' }}>
+                        <div key={idx} style={{ display: 'flex', alignItems: 'center', gap: 12, background: '#16233b', padding: 8, borderRadius: 8, border: '1px solid var(--lux-border)' }}>
                           <img
                             src={getIconUrl(s.url)}
                             alt=""
@@ -906,9 +952,9 @@ export default function TemplateDetailView({
                   height: '500px',
                   overflow: 'hidden',
                   position: 'relative',
-                  background: '#ffffff',
+                  background: '#111C30',
                   borderRadius: '16px',
-                  boxShadow: '0 30px 60px rgba(0,0,0,0.06)',
+                  boxShadow: '0 30px 60px rgba(0,0,0,0.4)',
                   border: '1px solid var(--lux-border)',
                   zIndex: 2
                 }}>
@@ -932,11 +978,11 @@ export default function TemplateDetailView({
 
           {/* DYNAMIC SPECS CHECKLIST */}
           {features.length > 0 && (
-            <section style={{ borderTop: '1px solid var(--lux-border)', padding: '80px 0', background: '#ffffff' }}>
+            <section style={{ borderTop: '1px solid var(--lux-border)', padding: '80px 0', background: 'rgba(17, 28, 48, 0.5)' }}>
               <div className="container lux-reveal">
                 <div style={{ textAlign: 'center', marginBottom: '50px' }}>
-                  <span style={{ fontSize: '0.75rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--lux-muted)' }}>INTELLIGENT SPECS</span>
-                  <h3 className="lux-title-serif" style={{ fontSize: '2.2rem', marginTop: 10 }}>Premium Template Feature Checklist</h3>
+                  <span style={{ fontSize: '0.75rem', letterSpacing: '0.2em', textTransform: 'uppercase', color: 'var(--lux-gold)' }}>INTELLIGENT SPECS</span>
+                  <h3 className="lux-title-serif" style={{ fontSize: '2.2rem', marginTop: 10, color: '#ffffff' }}>Premium Template Feature Checklist</h3>
                 </div>
 
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(280px, 1fr))', gap: '30px' }}>
@@ -946,8 +992,8 @@ export default function TemplateDetailView({
                         width: '24px',
                         height: '24px',
                         borderRadius: '50%',
-                        background: 'rgba(6, 182, 212, 0.1)',
-                        border: '1px solid rgba(6, 182, 212, 0.3)',
+                        background: 'rgba(34, 211, 238, 0.12)',
+                        border: '1px solid rgba(34, 211, 238, 0.3)',
                         display: 'flex',
                         alignItems: 'center',
                         justifyContent: 'center',
@@ -959,7 +1005,7 @@ export default function TemplateDetailView({
                         ✓
                       </div>
                       <div>
-                        <h4 className="lux-title-serif" style={{ fontSize: '1rem', margin: '0 0 6px 0' }}>{feat}</h4>
+                        <h4 className="lux-title-serif" style={{ fontSize: '1rem', margin: '0 0 6px 0', color: '#ffffff' }}>{feat}</h4>
                         <span style={{ fontSize: '0.75rem', color: 'var(--lux-muted)' }}>Verified and operational with cloud installer.</span>
                       </div>
                     </div>
@@ -969,11 +1015,11 @@ export default function TemplateDetailView({
             </section>
           )}
 
-          {/* SECTION 2: VERTICALLY STACKED PREVIEWS (GENERIC HEADINGS AND "SCREENSHOT 1" LABELS COMPLETELY DELETED FOR CLEAN USER VIEW) */}
+          {/* SECTION 2: VERTICALLY STACKED PREVIEWS */}
           <section className="container lux-reveal" style={{ padding: '40px 20px 80px 20px', borderTop: '1px solid var(--lux-border)' }}>
             <div style={{ textAlign: 'center', marginBottom: '50px' }}>
               <span style={{ fontSize: '0.75rem', letterSpacing: '0.25em', textTransform: 'uppercase', color: 'var(--lux-gold)', fontWeight: 600 }}>VISUAL WALKTHROUGH</span>
-              <h3 className="lux-title-serif" style={{ fontSize: '2.4rem', marginTop: 10 }}>Complete Layout & Screen Previews</h3>
+              <h3 className="lux-title-serif" style={{ fontSize: '2.4rem', marginTop: 10, color: '#ffffff' }}>Complete Layout & Screen Previews</h3>
               <p style={{ fontSize: '0.85rem', color: 'var(--lux-muted)', marginTop: 8 }}>Click any screen to view in full resolution</p>
               <div style={{ width: '60px', height: '1px', background: 'var(--lux-gold)', margin: '20px auto 0' }} />
             </div>
@@ -985,13 +1031,11 @@ export default function TemplateDetailView({
                     key={idx}
                     className="lux-stacked-item"
                   >
-                    {/* Note: Screenshot titles, covers, and numbers are completely removed here as requested in Image 2 */}
-
                     {/* Screenshot image wrap */}
                     <div className="lux-stacked-img-wrap" onClick={() => setLightboxImg(slide.url)}>
                       <img src={slide.url} alt="Showcase Preview" className="lux-stacked-img" />
                       <div className="lux-stacked-overlay">
-                        <div style={{ background: 'rgba(255,255,255,0.95)', color: 'var(--lux-text)', padding: '10px 22px', borderRadius: '50px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, boxShadow: '0 20px 40px rgba(0,0,0,0.1)' }}>
+                        <div style={{ background: 'rgba(17,28,48,0.95)', color: '#ffffff', border: '1px solid var(--lux-gold)', padding: '10px 22px', borderRadius: '50px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, boxShadow: '0 20px 40px rgba(0,0,0,0.5)' }}>
                           <ZoomIn size={15} /> VIEW FULLSCREEN
                         </div>
                       </div>
@@ -1009,7 +1053,7 @@ export default function TemplateDetailView({
                 ))}
               </div>
             ) : (
-              <div style={{ padding: '80px 20px', border: '1px dashed var(--lux-border)', borderRadius: '12px', textAlign: 'center', background: '#fff', maxWidth: '700px', margin: '40px auto' }}>
+              <div style={{ padding: '80px 20px', border: '1px dashed var(--lux-border)', borderRadius: '12px', textAlign: 'center', background: '#111C30', maxWidth: '700px', margin: '40px auto' }}>
                 <Image size={32} style={{ color: 'var(--lux-gold)', marginBottom: 12 }} />
                 <p style={{ color: 'var(--lux-muted)', fontSize: '0.85rem' }}>No screenshots uploaded by administrator. Upload screenshots in the Admin Panel to populate layout list.</p>
               </div>

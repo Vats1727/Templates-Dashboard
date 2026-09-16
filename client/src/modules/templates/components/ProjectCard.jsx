@@ -39,7 +39,7 @@ export default function ProjectCard({
         {p.previewImage ? (
           <img src={getIconUrl(p.previewImage)} alt="Preview" style={{ width: '100%', height: '100%', objectFit: 'contain' }} />
         ) : (
-          <div style={{ width: '100%', height: '160px', overflow: 'hidden', position: 'relative', background: '#ffffff', borderRadius: '16px 16px 0 0' }}>
+          <div style={{ width: '100%', height: '160px', overflow: 'hidden', position: 'relative', background: 'var(--surface-solid)', borderRadius: '16px 16px 0 0' }}>
             <iframe
               src={getDeployedUrl(p.path)}
               style={{
@@ -92,9 +92,9 @@ export default function ProjectCard({
       {/* Template Info & Metadata */}
       <div style={{ padding: '16px', display: 'flex', flexDirection: 'column', gap: 12, flexGrow: 1 }}>
         <div style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
-          <div className="icon-circle" style={{ width: '36px', height: '36px', minWidth: '36px', background: p.icon ? 'var(--surface)' : 'transparent', border: p.icon ? '1px solid var(--border)' : '2px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%' }}>
+          <div className="icon-circle" style={{ width: '38px', height: '38px', minWidth: '38px', background: p.icon ? 'var(--surface)' : 'transparent', border: p.icon ? '1px solid var(--border)' : '2px dashed var(--border)', display: 'flex', alignItems: 'center', justifyContent: 'center', borderRadius: '50%', overflow: 'hidden' }}>
             {p.icon ? (
-              <img src={getIconUrl(p.icon)} alt="logo" style={{ width: '20px', height: '20px', objectFit: 'contain' }} onError={(e) => e.target.style.display = 'none'} />
+              <img src={getIconUrl(p.icon)} alt="logo" style={{ width: '100%', height: '100%', objectFit: 'cover', borderRadius: '50%' }} onError={(e) => e.target.style.display = 'none'} />
             ) : (
               <Package size={18} className="text-muted" style={{ opacity: 0.6 }} />
             )}
